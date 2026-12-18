@@ -3,8 +3,10 @@ package repositories_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -251,5 +253,55 @@ func TestPostgres_UpsertAndDuplicateCheckOnRealIndex(t *testing.T) {
 	created, err = store.UpsertOccupationSuggestion(ctx, "data steward", unitID)
 	if err != nil || created {
 		t.Errorf("upsert of an existing group's role = (%v, %v), want (false, nil)", created, err)
+	}
+}
+
+// Two admins approving the same role at once (the occupation_group table has no
+// unique constraint on the name) must produce exactly one group, and the loser
+// must be told it is a duplicate.
+func TestPostgres_ConcurrentApprovalsOfTheSameRoleCreateOneGroup(t *testing.T) {
+	ctx := context.Background()
+	db, _ := openIsolatedPostgres(t)
+	store := repositories.NewStore(db)
+	unitID := seedUnitGroup(t, db)
+
+	const rounds = 50
+	for i := 0; i < rounds; i++ {
+		name := fmt.Sprintf("Role %d", i)
+		suggestionID := seedSuggestion(t, db, name)
+		// Different spellings of one role, as two admins might type it.
+		names := []string{name, "  " + strings.ToUpper(name) + " "}
+
+		start := make(chan struct{})
+		errs := make([]error, len(names))
+		var wg sync.WaitGroup
+		for j, n := range names {
+			wg.Add(1)
+			go func(j int, n string) {
+				defer wg.Done()
+				<-start
+				group := models.OccupationGroup{UnitGroupID: unitID, Name: n, Code: fmt.Sprintf("C%d-%d", i, j)}
+				errs[j] = store.CreateOccupationGroupWithSuggestion(ctx, &group, &suggestionID)
+			}(j, n)
+		}
+		close(start)
+		wg.Wait()
+
+		var ok, dup int
+		for _, err := range errs {
+			switch {
+			case err == nil:
+				ok++
+			case errors.Is(err, repositories.ErrDuplicateOccupationGroup):
+				dup++
+			default:
+				t.Fatalf("round %d: unexpected error: %v", i, err)
+			}
+		}
+		var groups int64
+		db.Model(&models.OccupationGroup{}).Where("lower(btrim(name)) = lower(?)", name).Count(&groups)
+		if ok != 1 || dup != 1 || groups != 1 {
+			t.Fatalf("round %d: %d succeeded, %d duplicate, %d groups named %q; want 1, 1, 1", i, ok, dup, groups, name)
+		}
 	}
 }
