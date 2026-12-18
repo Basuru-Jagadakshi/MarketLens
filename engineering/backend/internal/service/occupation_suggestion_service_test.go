@@ -49,7 +49,7 @@ func TestOccupationSuggestionService_Suggest(t *testing.T) {
 
 	t.Run("records a role and reports it as new", func(t *testing.T) {
 		svc, _ := newSuggestionService(t)
-		created, err := svc.Suggest(ctx, "  Prompt Engineer ")
+		created, err := svc.Suggest(ctx, "  Prompt Engineer ", 0)
 		if err != nil || !created {
 			t.Fatalf("Suggest() = (%v, %v), want (true, nil)", created, err)
 		}
@@ -65,19 +65,35 @@ func TestOccupationSuggestionService_Suggest(t *testing.T) {
 
 	t.Run("a repeated role is not new and not an error", func(t *testing.T) {
 		svc, _ := newSuggestionService(t)
-		if _, err := svc.Suggest(ctx, "Prompt Engineer"); err != nil {
+		if _, err := svc.Suggest(ctx, "Prompt Engineer", 0); err != nil {
 			t.Fatal(err)
 		}
-		created, err := svc.Suggest(ctx, "PROMPT ENGINEER")
+		created, err := svc.Suggest(ctx, "PROMPT ENGINEER", 0)
 		if err != nil || created {
 			t.Errorf("Suggest() = (%v, %v), want (false, nil)", created, err)
+		}
+	})
+
+	t.Run("a role the unit group already has is not recorded", func(t *testing.T) {
+		svc, db := newSuggestionService(t)
+		unitID := seedUnitGroup(t, db)
+		if err := db.Create(&models.OccupationGroup{UnitGroupID: unitID, Name: "Prompt Engineer", Code: "1"}).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		created, err := svc.Suggest(ctx, "prompt engineer", unitID)
+		if err != nil || created {
+			t.Errorf("Suggest() = (%v, %v), want (false, nil)", created, err)
+		}
+		if list, _ := svc.List(ctx); len(list) != 0 {
+			t.Errorf("suggestions = %d, want 0", len(list))
 		}
 	})
 
 	t.Run("blank names are rejected", func(t *testing.T) {
 		svc, _ := newSuggestionService(t)
 		for _, name := range []string{"", "   ", "\t\n"} {
-			_, err := svc.Suggest(ctx, name)
+			_, err := svc.Suggest(ctx, name, 0)
 			if !errors.Is(err, service.ErrValidation) {
 				t.Errorf("Suggest(%q) error = %v, want ErrValidation", name, err)
 			}
@@ -87,10 +103,10 @@ func TestOccupationSuggestionService_Suggest(t *testing.T) {
 	t.Run("names longer than 255 characters are rejected", func(t *testing.T) {
 		svc, _ := newSuggestionService(t)
 
-		if _, err := svc.Suggest(ctx, strings.Repeat("a", 255)); err != nil {
+		if _, err := svc.Suggest(ctx, strings.Repeat("a", 255), 0); err != nil {
 			t.Errorf("255-character name error = %v, want nil", err)
 		}
-		_, err := svc.Suggest(ctx, strings.Repeat("b", 256))
+		_, err := svc.Suggest(ctx, strings.Repeat("b", 256), 0)
 		if !errors.Is(err, service.ErrValidation) {
 			t.Errorf("256-character name error = %v, want ErrValidation", err)
 		}
@@ -99,7 +115,7 @@ func TestOccupationSuggestionService_Suggest(t *testing.T) {
 	t.Run("the length limit counts characters, not bytes", func(t *testing.T) {
 		svc, _ := newSuggestionService(t)
 		// 255 Sinhala letters are far more than 255 bytes but are allowed.
-		if _, err := svc.Suggest(ctx, strings.Repeat("අ", 255)); err != nil {
+		if _, err := svc.Suggest(ctx, strings.Repeat("අ", 255), 0); err != nil {
 			t.Errorf("error = %v, want nil", err)
 		}
 	})
@@ -110,7 +126,7 @@ func TestOccupationSuggestionService_ListAndReject(t *testing.T) {
 	svc, _ := newSuggestionService(t)
 
 	for _, name := range []string{"Prompt Engineer", "Data Steward"} {
-		if _, err := svc.Suggest(ctx, name); err != nil {
+		if _, err := svc.Suggest(ctx, name, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +154,7 @@ func TestOccupationSuggestionService_CreateOccupationGroup(t *testing.T) {
 	t.Run("adds the group and removes the suggestion", func(t *testing.T) {
 		svc, db := newSuggestionService(t)
 		unitID := seedUnitGroup(t, db)
-		if _, err := svc.Suggest(ctx, "Prompt Engineer"); err != nil {
+		if _, err := svc.Suggest(ctx, "Prompt Engineer", 0); err != nil {
 			t.Fatal(err)
 		}
 		list, _ := svc.List(ctx)
@@ -159,7 +175,7 @@ func TestOccupationSuggestionService_CreateOccupationGroup(t *testing.T) {
 	t.Run("the admin may rename the role; the suggestion is still removed by id", func(t *testing.T) {
 		svc, db := newSuggestionService(t)
 		unitID := seedUnitGroup(t, db)
-		svc.Suggest(ctx, "Prompt Engineer")
+		svc.Suggest(ctx, "Prompt Engineer", 0)
 		list, _ := svc.List(ctx)
 
 		group := models.OccupationGroup{UnitGroupID: unitID, Name: "AI Prompt Engineer", Code: "2512.9"}
@@ -174,7 +190,7 @@ func TestOccupationSuggestionService_CreateOccupationGroup(t *testing.T) {
 	t.Run("without a suggestion it is the generic create and leaves suggestions alone", func(t *testing.T) {
 		svc, db := newSuggestionService(t)
 		unitID := seedUnitGroup(t, db)
-		svc.Suggest(ctx, "Prompt Engineer")
+		svc.Suggest(ctx, "Prompt Engineer", 0)
 
 		group := models.OccupationGroup{UnitGroupID: unitID, Name: "Prompt Engineer", Code: "2512.9"}
 		if err := svc.CreateOccupationGroup(ctx, &group, nil); err != nil {
@@ -218,7 +234,7 @@ func TestOccupationSuggestionService_CreateOccupationGroup(t *testing.T) {
 	t.Run("validation failures write nothing", func(t *testing.T) {
 		svc, db := newSuggestionService(t)
 		unitID := seedUnitGroup(t, db)
-		svc.Suggest(ctx, "Prompt Engineer")
+		svc.Suggest(ctx, "Prompt Engineer", 0)
 		list, _ := svc.List(ctx)
 
 		tests := []struct {
@@ -254,7 +270,7 @@ func TestOccupationSuggestionService_CreateOccupationGroup(t *testing.T) {
 		if err := svc.CreateOccupationGroup(ctx, &first, nil); err != nil {
 			t.Fatal(err)
 		}
-		svc.Suggest(ctx, "Prompt Engineer")
+		svc.Suggest(ctx, "Prompt Engineer", 0)
 		list, _ := svc.List(ctx)
 
 		again := models.OccupationGroup{UnitGroupID: unitID, Name: "prompt engineer", Code: "2512.2"}

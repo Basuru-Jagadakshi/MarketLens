@@ -26,10 +26,11 @@ func NewOccupationSuggestionService(store *repositories.Store, occupationGroups 
 	return &OccupationSuggestionService{store: store, occupationGroups: occupationGroups}
 }
 
-// Suggest records a role with no matching occupation group. created is false
-// when the same role (ignoring case and surrounding whitespace) is already
-// waiting, which is not an error.
-func (s *OccupationSuggestionService) Suggest(ctx context.Context, name string) (created bool, err error) {
+// Suggest records a role with no matching occupation group in unitGroupID.
+// created is false when nothing was added: the same role (ignoring case and
+// whitespace) is already waiting, or the role has been added to that unit group
+// since the caller looked. Neither is an error.
+func (s *OccupationSuggestionService) Suggest(ctx context.Context, name string, unitGroupID uint) (created bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return false, ValidationErrorf("name is required")
@@ -37,7 +38,7 @@ func (s *OccupationSuggestionService) Suggest(ctx context.Context, name string) 
 	if utf8.RuneCountInString(name) > MaxOccupationSuggestionNameLen {
 		return false, ValidationErrorf("name must be at most %d characters", MaxOccupationSuggestionNameLen)
 	}
-	return s.store.UpsertOccupationSuggestion(ctx, name)
+	return s.store.UpsertOccupationSuggestion(ctx, name, unitGroupID)
 }
 
 // List returns every pending suggestion, newest first.

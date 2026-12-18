@@ -258,6 +258,37 @@ func TestProcessBatch_SkippedJobIsIngestedAfterTheRoleIsAdded(t *testing.T) {
 	}
 }
 
+// An admin can add the role while the LLM is still answering. The classifier
+// checks the existing groups after the answer, so the job is matched to the new
+// group and nothing is suggested. (The much shorter gap between that check and
+// the insert is closed in the repository: see the upsert tests.)
+func TestProcessBatch_RoleAddedWhileJobIsBeingClassified(t *testing.T) {
+	db := setupDB(t)
+	var added models.OccupationGroup
+	// The admin adds the group at the moment the LLM answers "none fits".
+	answer := func(string) string {
+		added = models.OccupationGroup{UnitGroupID: 2512, Name: "Prompt Engineer", Code: "25122"}
+		if err := db.Create(&added).Error; err != nil {
+			t.Errorf("adding the group: %v", err)
+		}
+		return noFitAnswer
+	}
+	svc := newIngestionService(t, db, occupationResponder(answer, nil))
+
+	failed := svc.ProcessBatch(context.Background(), []ingestion.RawJobInput{promptEngineerAd})
+
+	if len(failed) != 0 {
+		t.Fatalf("failures = %+v, want none", failed)
+	}
+	if got := suggestionNames(t, db); len(got) != 0 {
+		t.Errorf("suggestions = %v, want none: the role already has a group", got)
+	}
+	jobs := loadJobs(t, db)
+	if len(jobs) != 1 || jobs[0].MetaData.OccupationGroupID == nil || *jobs[0].MetaData.OccupationGroupID != added.ID {
+		t.Fatalf("jobs = %+v, want one saved under the new group %d", jobs, added.ID)
+	}
+}
+
 func TestProcessBatch_OccupationEdgeCases(t *testing.T) {
 	ctx := context.Background()
 

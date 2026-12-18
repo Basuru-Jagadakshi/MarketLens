@@ -72,7 +72,7 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		store := repositories.NewStore(db)
 
-		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer")
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0)
 		if err != nil {
 			t.Fatalf("UpsertOccupationSuggestion() error = %v", err)
 		}
@@ -87,11 +87,11 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 	t.Run("same name again is not an error and adds no row", func(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		store := repositories.NewStore(db)
-		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer"); err != nil {
+		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0); err != nil {
 			t.Fatal(err)
 		}
 
-		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer")
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0)
 		if err != nil {
 			t.Fatalf("second UpsertOccupationSuggestion() error = %v", err)
 		}
@@ -106,12 +106,12 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 	t.Run("ignores case and surrounding whitespace", func(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		store := repositories.NewStore(db)
-		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer"); err != nil {
+		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0); err != nil {
 			t.Fatal(err)
 		}
 
 		for _, variant := range []string{"prompt engineer", "  PROMPT ENGINEER  ", "\tPrompt Engineer\n"} {
-			created, err := store.UpsertOccupationSuggestion(ctx, variant)
+			created, err := store.UpsertOccupationSuggestion(ctx, variant, 0)
 			if err != nil {
 				t.Fatalf("UpsertOccupationSuggestion(%q) error = %v", variant, err)
 			}
@@ -127,10 +127,10 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 	t.Run("keeps the first spelling, trimmed", func(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		store := repositories.NewStore(db)
-		if _, err := store.UpsertOccupationSuggestion(ctx, "  Prompt Engineer "); err != nil {
+		if _, err := store.UpsertOccupationSuggestion(ctx, "  Prompt Engineer ", 0); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.UpsertOccupationSuggestion(ctx, "PROMPT ENGINEER"); err != nil {
+		if _, err := store.UpsertOccupationSuggestion(ctx, "PROMPT ENGINEER", 0); err != nil {
 			t.Fatal(err)
 		}
 
@@ -147,13 +147,82 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		store := repositories.NewStore(db)
 		for _, name := range []string{"Prompt Engineer", "Data Steward"} {
-			created, err := store.UpsertOccupationSuggestion(ctx, name)
+			created, err := store.UpsertOccupationSuggestion(ctx, name, 0)
 			if err != nil || !created {
 				t.Fatalf("UpsertOccupationSuggestion(%q) = (%v, %v), want (true, nil)", name, created, err)
 			}
 		}
 		if got := countSuggestions(t, db); got != 2 {
 			t.Errorf("suggestion rows = %d, want 2", got)
+		}
+	})
+
+	t.Run("a role that already has a group in the unit group is not suggested", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		store := repositories.NewStore(db)
+		unitID := seedUnitGroup(t, db)
+		if err := db.Create(&models.OccupationGroup{UnitGroupID: unitID, Name: "Prompt  Engineer", Code: "1"}).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		// Same role, however it is cased or spaced.
+		for _, name := range []string{"Prompt Engineer", "prompt engineer", "  PROMPT   ENGINEER "} {
+			created, err := store.UpsertOccupationSuggestion(ctx, name, unitID)
+			if err != nil {
+				t.Fatalf("UpsertOccupationSuggestion(%q) error = %v", name, err)
+			}
+			if created {
+				t.Errorf("UpsertOccupationSuggestion(%q) created a suggestion for an existing group", name)
+			}
+		}
+		if got := countSuggestions(t, db); got != 0 {
+			t.Errorf("suggestion rows = %d, want 0", got)
+		}
+	})
+
+	t.Run("the same name under another unit group does not block the suggestion", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		store := repositories.NewStore(db)
+		unitID := seedUnitGroup(t, db)
+		other := models.UnitGroup{MinorGroupID: 1, Name: "Other Unit", Code: "2513"}
+		if err := db.Create(&other).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&models.OccupationGroup{UnitGroupID: other.ID, Name: "Prompt Engineer", Code: "1"}).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		// No fit under unitID is a real gap even though another unit group has the name.
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", unitID)
+		if err != nil || !created {
+			t.Errorf("UpsertOccupationSuggestion() = (%v, %v), want (true, nil)", created, err)
+		}
+	})
+
+	t.Run("a deleted group with the same name does not block the suggestion", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		store := repositories.NewStore(db)
+		unitID := seedUnitGroup(t, db)
+		old := models.OccupationGroup{UnitGroupID: unitID, Name: "Prompt Engineer", Code: "1"}
+		if err := db.Create(&old).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Delete(&old).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", unitID)
+		if err != nil || !created {
+			t.Errorf("UpsertOccupationSuggestion() = (%v, %v), want (true, nil)", created, err)
+		}
+	})
+
+	t.Run("an unknown unit group has no groups to match, so the role is suggested", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		store := repositories.NewStore(db)
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 999)
+		if err != nil || !created {
+			t.Errorf("UpsertOccupationSuggestion() = (%v, %v), want (true, nil)", created, err)
 		}
 	})
 
@@ -168,7 +237,7 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer")
+				created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0)
 				if err != nil {
 					t.Errorf("UpsertOccupationSuggestion() error = %v", err)
 					return
@@ -196,7 +265,7 @@ func TestUpsertOccupationSuggestion(t *testing.T) {
 		sqlDB, _ := db.DB()
 		sqlDB.Close()
 
-		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer"); err == nil {
+		if _, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0); err == nil {
 			t.Error("UpsertOccupationSuggestion() error = nil, want an error")
 		}
 	})
@@ -306,7 +375,7 @@ func TestDeleteOccupationSuggestion(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer")
+		created, err := store.UpsertOccupationSuggestion(ctx, "Prompt Engineer", 0)
 		if err != nil || !created {
 			t.Errorf("UpsertOccupationSuggestion() = (%v, %v), want (true, nil)", created, err)
 		}
@@ -403,12 +472,13 @@ func TestCreateOccupationGroupWithSuggestion(t *testing.T) {
 		}
 		suggestionID := seedSuggestion(t, db, "Prompt Engineer")
 
-		// Same name, different case and spacing, different code.
-		group := models.OccupationGroup{UnitGroupID: unitID, Name: "  prompt engineer ", Code: "2512.2"}
-		err := store.CreateOccupationGroupWithSuggestion(ctx, &group, &suggestionID)
-
-		if !errors.Is(err, repositories.ErrDuplicateOccupationGroup) {
-			t.Fatalf("error = %v, want ErrDuplicateOccupationGroup", err)
+		// Same name, different case and spacing (also inside the name), different code.
+		for _, name := range []string{"  prompt engineer ", "Prompt   Engineer"} {
+			group := models.OccupationGroup{UnitGroupID: unitID, Name: name, Code: "2512.2"}
+			err := store.CreateOccupationGroupWithSuggestion(ctx, &group, &suggestionID)
+			if !errors.Is(err, repositories.ErrDuplicateOccupationGroup) {
+				t.Fatalf("name %q: error = %v, want ErrDuplicateOccupationGroup", name, err)
+			}
 		}
 		if got := countOccupationGroups(t, db); got != 1 {
 			t.Errorf("occupation groups = %d, want 1", got)

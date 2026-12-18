@@ -66,7 +66,9 @@ type SkippedJobError struct {
 	// UnitGroupID is the unit group the job was placed in.
 	UnitGroupID uint
 	// NewSuggestion is true if this job created the suggestion, false if
-	// another job had already suggested the same role.
+	// nothing was added: another job had already suggested the same role, or an
+	// admin added the role while this job was being classified (a later crawl
+	// ingests the job).
 	NewSuggestion bool
 }
 
@@ -528,7 +530,7 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 		return models.JobPost{}, fmt.Errorf("occupation classification: %w", err)
 	}
 	if occupation.NoFit() {
-		created, err := s.occupationSuggestions.Suggest(ctx, occupation.SuggestedRole)
+		created, err := s.occupationSuggestions.Suggest(ctx, occupation.SuggestedRole, occupation.UnitGroupID)
 		if err != nil {
 			if errors.Is(err, service.ErrValidation) {
 				return models.JobPost{}, fmt.Errorf("recording occupation suggestion: %w", err)
