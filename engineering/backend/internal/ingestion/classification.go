@@ -118,11 +118,17 @@ type pickOrSuggestResult struct {
 	RoleName string `json:"role_name"`
 }
 
+// normalizeSpaces trims a name and collapses every run of whitespace inside
+// it to one space, so names that differ only in spacing compare equal.
+func normalizeSpaces(name string) string {
+	return strings.Join(strings.Fields(name), " ")
+}
+
 // cleanRoleName tidies a role name the LLM proposed: surrounding and repeated
 // whitespace collapsed. It returns "" for a name that cannot be saved as a
 // suggestion (blank, or longer than the suggestion's name column).
 func cleanRoleName(raw string) string {
-	name := strings.Join(strings.Fields(raw), " ")
+	name := normalizeSpaces(raw)
 	if utf8.RuneCountInString(name) > service.MaxOccupationSuggestionNameLen {
 		return ""
 	}

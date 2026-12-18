@@ -3,6 +3,7 @@ package ingestion_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -308,6 +309,34 @@ func TestOccupationClassifier_ClassifyWithSuggestion(t *testing.T) {
 		}
 		if got := calls.Load(); got != 5 {
 			t.Errorf("LLM calls = %d, want 5 (the empty last level is asked too)", got)
+		}
+	})
+
+	// A group name can keep doubled spaces (group creation does not collapse
+	// them), while the proposed name always has them collapsed.
+	for _, stored := range []string{"Backend  Software   Developer", "  backend software developer ", "Backend\tSoftware Developer"} {
+		t.Run("a proposed name matches the existing group stored as "+strconv.Quote(stored), func(t *testing.T) {
+			res, err := run(t, pickUpTo(`{"id": 0, "role_name": "Backend Software Developer"}`, nil), func(db *gorm.DB) {
+				if err := db.Model(&models.OccupationGroup{}).Where("id = ?", 25121).Update("name", stored).Error; err != nil {
+					t.Fatal(err)
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.ID != 25121 || res.NoFit() {
+				t.Errorf("result = %+v, want a match on group 25121 and no suggestion", res)
+			}
+		})
+	}
+
+	t.Run("a different name under the unit group is still a suggestion", func(t *testing.T) {
+		res, err := run(t, pickUpTo(`{"id": 0, "role_name": "Backend Software Tester"}`, nil), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ID != 0 || res.SuggestedRole != "Backend Software Tester" {
+			t.Errorf("result = %+v, want a suggestion", res)
 		}
 	})
 

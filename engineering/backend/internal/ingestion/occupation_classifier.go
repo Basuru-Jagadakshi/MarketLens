@@ -140,7 +140,9 @@ func (c *OccupationClassifier) ClassifyWithSuggestion(ctx context.Context, jobTe
 		return OccupationResult{}, fmt.Errorf("%w: fetching occupation groups to check the suggested role: %v", ErrTransientExtractionFailure, err)
 	}
 	for _, g := range existing {
-		if strings.EqualFold(strings.TrimSpace(g.Name), walk.SuggestedName) {
+		// walk.SuggestedName already has its whitespace normalized (cleanRoleName),
+		// while a stored name may keep doubled spaces, so normalize that side too.
+		if strings.EqualFold(normalizeSpaces(g.Name), walk.SuggestedName) {
 			log.Printf("llm proposed new role %q, which is the existing occupation group %d — using that group", walk.SuggestedName, g.ID)
 			return OccupationResult{ID: g.ID}, nil
 		}
