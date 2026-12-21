@@ -5,7 +5,7 @@ import { FOCUSABLE_SELECTOR, trappedFocusIndex } from "@/lib/modal-focus";
 
 /**
  * Focus handling for a modal dialog, which `aria-modal` alone does not provide:
- * - on open, focus moves to the first control inside the dialog;
+ * - on open, focus moves to the control marked `data-autofocus`, or else the first control inside the dialog;
  * - Tab and Shift+Tab stay inside it, so the page behind cannot be reached;
  * - Escape calls `onEscape`;
  * - on close, focus goes back to what had it before the dialog opened.
@@ -24,7 +24,7 @@ export function useModalFocus<T extends HTMLElement>(onEscape?: () => void): Ref
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 
-    (focusable()[0] ?? dialog).focus();
+    (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? focusable()[0] ?? dialog).focus();
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {

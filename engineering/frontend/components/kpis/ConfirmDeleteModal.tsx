@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { XMarkIcon } from "@heroicons/react/16/solid";
+import { useModalFocus } from "@/hooks/use-modal-focus";
 import { THEME } from "@/lib/theme";
 
 interface ConfirmDeleteModalProps {
@@ -26,11 +27,26 @@ export default function ConfirmDeleteModal({
   confirmLabel = "Delete",
   pendingLabel = "Deleting...",
 }: ConfirmDeleteModalProps) {
+  const titleId = useId();
+  // Escape closes it like Cancel does, except while the request runs.
+  const dialogRef = useModalFocus<HTMLDivElement>(() => {
+    if (!isPending) onCancel();
+  });
+
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-4">
-          <h3 className="text-sm font-black text-gray-900">{title}</h3>
+          <h3 id={titleId} className="text-sm font-black text-gray-900">
+            {title}
+          </h3>
           <button
             type="button"
             onClick={onCancel}
@@ -46,6 +62,7 @@ export default function ConfirmDeleteModal({
           <button
             onClick={onCancel}
             disabled={isPending}
+            data-autofocus
             className={`cursor-pointer text-xs font-bold ${THEME.buttonSecondary} px-4 py-2 rounded-full transition-all disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             Cancel
