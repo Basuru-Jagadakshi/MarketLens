@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useMajorGroups, useCreateOccupationGroup } from "@/hooks/use-kpi";
 import { useOptionalAdminHierarchyChildren } from "@/hooks/use-admin-hierarchy-children";
-import { useRefreshOccupationSuggestions } from "@/hooks/use-occupation-suggestions";
 import { getErrorMessage } from "@/lib/errors";
 import { THEME } from "@/lib/theme";
 import type { HierarchyRow, OccupationSuggestion } from "@/types/kpi";
@@ -84,7 +83,6 @@ export default function AddOccupationGroupDialog({ suggestion, onCancel, onAdded
   const siblingsQ = useOptionalAdminHierarchyChildren("occupation", 3, unitId);
 
   const createMut = useCreateOccupationGroup();
-  const refreshSuggestions = useRefreshOccupationSuggestions();
 
   // Choosing a level clears everything below it, since those choices belonged to the old parent.
   const pickMajor = (id: number | null) => {
@@ -116,15 +114,9 @@ export default function AddOccupationGroupDialog({ suggestion, onCancel, onAdded
     createMut.mutate(
       { unit_group_id: unitId, name: trimmedName, code: trimmedCode, suggestion_id: suggestion.id },
       {
-        onSuccess: () => {
-          refreshSuggestions();
-          onAdded(trimmedName);
-        },
-        onError: (err) => {
-          setError(getErrorMessage(err, "Failed to add the occupation group."));
-          // Another admin may have added or rejected this role already; keep the list honest.
-          refreshSuggestions();
-        },
+        // The suggestions list is refreshed by the mutation itself, so only dialog feedback is here.
+        onSuccess: () => onAdded(trimmedName),
+        onError: (err) => setError(getErrorMessage(err, "Failed to add the occupation group.")),
       },
     );
   }
