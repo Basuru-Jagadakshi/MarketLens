@@ -13,6 +13,10 @@ interface ConfirmDeleteModalProps {
   pendingLabel?: string;
 }
 
+/**
+ * While the request runs (`isPending`) the modal cannot be closed: the request's callbacks act on the state of
+ * the screen that opened it, and closing would let them land on whatever the admin opens next.
+ */
 export default function ConfirmDeleteModal({
   title,
   children,
@@ -30,8 +34,9 @@ export default function ConfirmDeleteModal({
           <button
             type="button"
             onClick={onCancel}
+            disabled={isPending}
             aria-label="Close"
-            className="cursor-pointer -mt-1 -mr-1 p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all"
+            className="cursor-pointer -mt-1 -mr-1 p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <XMarkIcon className="w-4 h-4" />
           </button>
@@ -40,7 +45,8 @@ export default function ConfirmDeleteModal({
         <div className="flex justify-end gap-2 mt-6">
           <button
             onClick={onCancel}
-            className={`cursor-pointer text-xs font-bold ${THEME.buttonSecondary} px-4 py-2 rounded-full transition-all`}
+            disabled={isPending}
+            className={`cursor-pointer text-xs font-bold ${THEME.buttonSecondary} px-4 py-2 rounded-full transition-all disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             Cancel
           </button>
