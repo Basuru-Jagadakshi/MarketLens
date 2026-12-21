@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useMajorGroups, useCreateOccupationGroup } from "@/hooks/use-kpi";
 import { useOptionalAdminHierarchyChildren } from "@/hooks/use-admin-hierarchy-children";
+import { useModalFocus } from "@/hooks/use-modal-focus";
 import { getErrorMessage } from "@/lib/errors";
 import { THEME } from "@/lib/theme";
 import type { HierarchyRow, OccupationSuggestion } from "@/types/kpi";
@@ -83,6 +84,7 @@ export default function AddOccupationGroupDialog({ suggestion, onCancel, onAdded
   const siblingsQ = useOptionalAdminHierarchyChildren("occupation", 3, unitId);
 
   const createMut = useCreateOccupationGroup();
+  const dialogRef = useModalFocus<HTMLFormElement>(onCancel);
 
   // Choosing a level clears everything below it, since those choices belonged to the old parent.
   const pickMajor = (id: number | null) => {
@@ -126,11 +128,13 @@ export default function AddOccupationGroupDialog({ suggestion, onCancel, onAdded
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={handleSubmit}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-occupation-group-title"
-        className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+        className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto focus:outline-none"
       >
         <div>
           <h3 id="add-occupation-group-title" className="text-sm font-black text-gray-900">
