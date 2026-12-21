@@ -56,6 +56,18 @@ export function getBrowserStorage(): StorageLike | undefined {
   }
 }
 
+/**
+ * The later of two last-seen times. A missing or unparseable one counts as "nothing seen", so the other wins.
+ * Lets a dismissal kept in memory count even when it could not be written to storage.
+ */
+export function laterTimestamp(a: string | null, b: string | null): string | null {
+  const timeA = a === null ? NaN : Date.parse(a);
+  const timeB = b === null ? NaN : Date.parse(b);
+  if (Number.isNaN(timeA)) return Number.isNaN(timeB) ? null : b;
+  if (Number.isNaN(timeB)) return a;
+  return timeB > timeA ? b : a;
+}
+
 /** The stored last-seen time, or null when there is none or storage is unavailable. */
 export function readLastSeen(storage: StorageLike | undefined): string | null {
   try {

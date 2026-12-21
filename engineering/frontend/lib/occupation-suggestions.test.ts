@@ -8,6 +8,7 @@ import {
   getBrowserStorage,
   hasUnseenSuggestions,
   isOccupationKpiPath,
+  laterTimestamp,
   LAST_SEEN_STORAGE_KEY,
   latestCreatedAt,
   popupMessage,
@@ -233,5 +234,35 @@ describe("getBrowserStorage", () => {
     });
     expect(readLastSeen(getBrowserStorage())).toBeNull();
     expect(() => writeLastSeen(getBrowserStorage(), "2026-12-02T10:00:00Z")).not.toThrow();
+  });
+});
+
+describe("laterTimestamp", () => {
+  const early = "2026-12-01T10:00:00Z";
+  const late = "2026-12-02T10:00:00Z";
+
+  it("returns the later of two times, whatever the order", () => {
+    expect(laterTimestamp(early, late)).toBe(late);
+    expect(laterTimestamp(late, early)).toBe(late);
+  });
+
+  it("returns the one that exists when the other is missing or unparseable", () => {
+    expect(laterTimestamp(null, early)).toBe(early);
+    expect(laterTimestamp(early, null)).toBe(early);
+    expect(laterTimestamp("not a date", early)).toBe(early);
+    expect(laterTimestamp(early, "not a date")).toBe(early);
+  });
+
+  it("is null when neither is usable", () => {
+    expect(laterTimestamp(null, null)).toBeNull();
+    expect(laterTimestamp("not a date", null)).toBeNull();
+  });
+
+  it("makes a dismissal count without storage, and still lets a newer role notify", () => {
+    const suggestions = [suggestion(1, early), suggestion(2, late)];
+    // Storage lost the write, but the dismissal of the newest role is held in memory.
+    const seen = laterTimestamp(readLastSeen(undefined), late);
+    expect(hasUnseenSuggestions(suggestions, seen)).toBe(false);
+    expect(hasUnseenSuggestions([...suggestions, suggestion(3, "2026-12-03T10:00:00Z")], seen)).toBe(true);
   });
 });

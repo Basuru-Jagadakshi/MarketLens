@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGrantedPermissions, useThunderID } from "@thunderid/nextjs";
@@ -12,6 +12,7 @@ import {
   hasUnseenSuggestions,
   getBrowserStorage,
   isOccupationKpiPath,
+  laterTimestamp,
   latestCreatedAt,
   OCCUPATION_KPI_PATH,
   popupMessage,
@@ -34,8 +35,9 @@ export default function OccupationSuggestionPopup() {
   const pathname = usePathname();
   const { isSignedIn } = useThunderID();
   const { can, isLoading, permissions } = useGrantedPermissions();
-  // Re-renders after the user closes the notice, since "seen" lives in storage, not in state.
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  // What the user dismissed this session. Kept here as well as in storage, so dismissing still works when
+  // storage is blocked or full and the write is lost.
+  const [dismissedAt, setDismissedAt] = useState<string | null>(null);
 
   const mayRead = canReadSuggestions({ status: resolvePermissionStatus(!!isSignedIn, isLoading, permissions), can });
   const { data } = useOccupationSuggestions(mayRead);
@@ -43,12 +45,13 @@ export default function OccupationSuggestionPopup() {
   const suggestions = data?.suggestions ?? [];
   const storage = getBrowserStorage();
   const visible =
-    mayRead && !isOccupationKpiPath(pathname) && hasUnseenSuggestions(suggestions, readLastSeen(storage));
+    mayRead && !isOccupationKpiPath(pathname) && hasUnseenSuggestions(suggestions, laterTimestamp(readLastSeen(storage), dismissedAt));
   if (!visible) return null;
 
   const dismiss = () => {
-    writeLastSeen(storage, latestCreatedAt(suggestions));
-    rerender();
+    const newest = latestCreatedAt(suggestions);
+    writeLastSeen(storage, newest);
+    setDismissedAt(newest);
   };
 
   return (
