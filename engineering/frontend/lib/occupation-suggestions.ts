@@ -43,6 +43,19 @@ export function hasUnseenSuggestions(suggestions: readonly OccupationSuggestion[
   return suggestions.some(({ created_at }) => Date.parse(created_at) > seenTime);
 }
 
+/**
+ * The browser's localStorage, or undefined when there is no window (server render) or the browser refuses
+ * access. Some browsers throw a SecurityError from the `window.localStorage` getter itself, not only from
+ * getItem/setItem, so the lookup has to be guarded too.
+ */
+export function getBrowserStorage(): StorageLike | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The stored last-seen time, or null when there is none or storage is unavailable. */
 export function readLastSeen(storage: StorageLike | undefined): string | null {
   try {

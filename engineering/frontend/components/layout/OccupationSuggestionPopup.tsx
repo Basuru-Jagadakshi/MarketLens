@@ -10,6 +10,7 @@ import { resolvePermissionStatus } from "@/lib/action-permissions";
 import {
   canReadSuggestions,
   hasUnseenSuggestions,
+  getBrowserStorage,
   isOccupationKpiPath,
   latestCreatedAt,
   OCCUPATION_KPI_PATH,
@@ -40,7 +41,7 @@ export default function OccupationSuggestionPopup() {
   const { data } = useOccupationSuggestions(mayRead);
 
   const suggestions = data?.suggestions ?? [];
-  const storage = typeof window === "undefined" ? undefined : window.localStorage;
+  const storage = getBrowserStorage();
   const visible =
     mayRead && !isOccupationKpiPath(pathname) && hasUnseenSuggestions(suggestions, readLastSeen(storage));
   if (!visible) return null;

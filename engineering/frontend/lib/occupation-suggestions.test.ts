@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PERMISSION_STATUS, type GrantedPermissions } from "@/lib/action-permissions";
 import {
   canReadSuggestions,
   canRejectSuggestions,
   canUseScope,
   formatRelativeTime,
+  getBrowserStorage,
   hasUnseenSuggestions,
   isOccupationKpiPath,
   LAST_SEEN_STORAGE_KEY,
@@ -197,5 +198,40 @@ describe("canUseScope", () => {
   it("refuses everything without a permissions provider", () => {
     expect(canReadSuggestions(null)).toBe(false);
     expect(canRejectSuggestions(null)).toBe(false);
+  });
+});
+
+describe("getBrowserStorage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is undefined when there is no window", () => {
+    vi.stubGlobal("window", undefined);
+    expect(getBrowserStorage()).toBeUndefined();
+  });
+
+  it("returns the window's localStorage", () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("window", { localStorage: storage });
+    expect(getBrowserStorage()).toBe(storage);
+  });
+
+  it("is undefined, not an error, when the browser refuses access to localStorage", () => {
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+    expect(() => getBrowserStorage()).not.toThrow();
+    expect(getBrowserStorage()).toBeUndefined();
+  });
+
+  it("lets readLastSeen and writeLastSeen carry on without storage", () => {
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+    expect(readLastSeen(getBrowserStorage())).toBeNull();
+    expect(() => writeLastSeen(getBrowserStorage(), "2026-12-02T10:00:00Z")).not.toThrow();
   });
 });

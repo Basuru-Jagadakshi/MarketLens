@@ -15,6 +15,7 @@ import {
   canReadSuggestions,
   canRejectSuggestions,
   formatRelativeTime,
+  getBrowserStorage,
   latestCreatedAt,
   writeLastSeen,
 } from "@/lib/occupation-suggestions";
@@ -48,7 +49,7 @@ export default function OccupationSuggestionsPanel() {
   // Being on this page counts as having seen the list, so the popup stays quiet until a newer role.
   const newest = latestCreatedAt(suggestions);
   useEffect(() => {
-    writeLastSeen(window.localStorage, newest);
+    writeLastSeen(getBrowserStorage(), newest);
   }, [newest]);
 
   if (!mayRead) return null;
