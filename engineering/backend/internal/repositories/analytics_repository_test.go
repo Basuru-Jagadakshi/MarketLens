@@ -66,7 +66,7 @@ func seedAnalyticsData(t *testing.T, db *gorm.DB) analyticsData {
 		mustCreate(t, db, v)
 	}
 
-	seed := func(role string, vacancies int, scope models.JobScope, mode models.WorkMode, postedAt time.Time) {
+	seed := func(role string, vacancies int, market models.JobMarket, mode models.WorkMode, postedAt time.Time) {
 		mustCreate(t, db, &models.JobPost{
 			JobRole:       role,
 			WorkMode:      mode,
@@ -84,14 +84,14 @@ func seedAnalyticsData(t *testing.T, db *gorm.DB) analyticsData {
 				ExperienceID:          &experience.ID,
 				EmploymentSectorID:    &sector.ID,
 				VocationalEducationID: &vocational.ID,
-				JobScope:              scope,
+				JobMarket:             market,
 				PostedAt:              postedAt,
 			},
 		})
 	}
-	seed("august foreign", 7, models.JobScopeForeign, models.WorkModeRemote, day(8, 5).Add(12*time.Hour))
-	seed("september local", 3, models.JobScopeLocal, models.WorkModeOnsite, day(9, 10).Add(12*time.Hour))
-	seed("september foreign", 5, models.JobScopeForeign, models.WorkModeRemote, day(9, 12).Add(12*time.Hour))
+	seed("august foreign", 7, models.JobMarketForeign, models.WorkModeRemote, day(8, 5).Add(12*time.Hour))
+	seed("september local", 3, models.JobMarketLocal, models.WorkModeOnsite, day(9, 10).Add(12*time.Hour))
+	seed("september foreign", 5, models.JobMarketForeign, models.WorkModeRemote, day(9, 12).Add(12*time.Hour))
 
 	return analyticsData{occ: occ, ind: ind}
 }
@@ -159,7 +159,7 @@ func TestStore_GetTotalJobCountByLevel(t *testing.T) {
 	data := seedAnalyticsData(t, db)
 
 	// Every level goes through buildJobPostIDsForLevel, which carries the
-	// scope filter for all the breakdown queries as well.
+	// job market filter for all the breakdown queries as well.
 	for _, lvl := range data.allLevels() {
 		tests := []struct {
 			name string
@@ -263,7 +263,7 @@ func TestStore_GetLevelChildren(t *testing.T) {
 	store := repositories.NewStore(db)
 	data := seedAnalyticsData(t, db)
 
-	// The date and scope conditions are part of the LEFT JOIN, so a child
+	// The date and job market conditions are part of the LEFT JOIN, so a child
 	// without local jobs stays in the result with a zero count. Each parent
 	// lists all its children: one, except where the data set has two.
 	tests := []struct {
@@ -518,7 +518,7 @@ func TestStore_GetRemoteOnSiteHybridByLevel(t *testing.T) {
 	data := seedAnalyticsData(t, db)
 
 	// The foreign jobs are remote, so they would show up as remote vacancies
-	// if the scope filter were missing.
+	// if the job market filter were missing.
 	tests := []struct {
 		name string
 		rng  dateRange

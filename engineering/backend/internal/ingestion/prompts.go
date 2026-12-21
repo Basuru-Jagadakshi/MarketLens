@@ -38,7 +38,7 @@ var Schema = map[string]any{
 					"required": []string{"province"},
 				},
 				"country_code": map[string]any{"type": "string", "pattern": `^([A-Z]{2})?$`},
-				"job_scope":    map[string]any{"type": "string", "enum": []string{"local", "foreign"}},
+				"job_market":   map[string]any{"type": "string", "enum": []string{"local", "foreign"}},
 				"posted_at": map[string]any{
 					"type":    "string",
 					"pattern": `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`,
@@ -52,7 +52,7 @@ var Schema = map[string]any{
 				"experience_id":           map[string]any{"type": "integer"},
 			},
 			"required": []string{
-				"geo_data", "country_code", "job_scope", "confidence_score",
+				"geo_data", "country_code", "job_market", "confidence_score",
 				"formality_id", "gender_id", "vocational_education_id",
 				"employment_sector_id", "education_level_id", "experience_id",
 			},
@@ -101,19 +101,19 @@ Default: "onsite"
     If the text does not say, use an empty string "". Do not guess.
     Default: ""
 
-- 'job_scope': Whether the work is performed inside or outside Sri Lanka.
+- 'job_market': Which job market the job belongs to, based on where the work is performed: Sri Lanka (local) or abroad (foreign).
     Must be one of: "local", "foreign"
     - "foreign": the work is performed outside Sri Lanka. This includes Sri Lankan recruitment agencies advertising overseas jobs.
     - "local": the work is performed in Sri Lanka.
     If the country_code is empty, decide from other clues (currency, phone codes, employer, wording). If there is no clue at all, use "local".
     Default: "local"
 
-- 'geo_data': Infer the Sri Lankan province from the location text, ONLY when job_scope is "local".
+- 'geo_data': Infer the Sri Lankan province from the location text, ONLY when job_market is "local".
     Format: {"province": "<province>"}
     Must match EXACTLY ONE from this list:
     ["Western", "Central", "Northern", "Eastern", "North Western",
         "North Central", "Uva", "Southern", "Sabaragamuwa"]
-    If job_scope is "foreign", or the province cannot be inferred, use {"province": ""}.
+    If job_market is "foreign", or the province cannot be inferred, use {"province": ""}.
     Default: {"province": ""}
 
 - 'posted_at': ISO 8601 timestamp, ONLY if an explicit posting date is stated in the job text (e.g. "Posted on 15th March 2026").

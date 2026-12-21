@@ -28,29 +28,29 @@ func TestNormalizeWorkMode(t *testing.T) {
 	}
 }
 
-func TestNormalizeJobScope(t *testing.T) {
+func TestNormalizeJobMarket(t *testing.T) {
 	tests := []struct {
 		name        string
-		scope       string
+		market      string
 		countryCode string
-		want        models.JobScope
+		want        models.JobMarket
 	}{
-		{"local", "local", "LK", models.JobScopeLocal},
-		{"foreign", "foreign", "AE", models.JobScopeForeign},
-		{"trims and lower-cases foreign", " Foreign ", "", models.JobScopeForeign},
-		{"lower-cases local", "LOCAL", "", models.JobScopeLocal},
-		{"a valid scope wins over the country", "local", "AE", models.JobScopeLocal},
-		{"invalid scope, foreign country", "overseas", "AE", models.JobScopeForeign},
-		{"empty scope, foreign country", "", "QA", models.JobScopeForeign},
-		{"invalid scope, Sri Lanka", "overseas", "LK", models.JobScopeLocal},
-		{"empty scope, Sri Lanka", "", "LK", models.JobScopeLocal},
-		{"invalid scope, no country", "overseas", "", models.JobScopeLocal},
-		{"empty scope, no country", "", "", models.JobScopeLocal},
+		{"local", "local", "LK", models.JobMarketLocal},
+		{"foreign", "foreign", "AE", models.JobMarketForeign},
+		{"trims and lower-cases foreign", " Foreign ", "", models.JobMarketForeign},
+		{"lower-cases local", "LOCAL", "", models.JobMarketLocal},
+		{"a valid job market wins over the country", "local", "AE", models.JobMarketLocal},
+		{"invalid job market, foreign country", "overseas", "AE", models.JobMarketForeign},
+		{"empty job market, foreign country", "", "QA", models.JobMarketForeign},
+		{"invalid job market, Sri Lanka", "overseas", "LK", models.JobMarketLocal},
+		{"empty job market, Sri Lanka", "", "LK", models.JobMarketLocal},
+		{"invalid job market, no country", "overseas", "", models.JobMarketLocal},
+		{"empty job market, no country", "", "", models.JobMarketLocal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := normalizeJobScope(tt.scope, tt.countryCode); got != tt.want {
-				t.Errorf("normalizeJobScope(%q, %q) = %q, want %q", tt.scope, tt.countryCode, got, tt.want)
+			if got := normalizeJobMarket(tt.market, tt.countryCode); got != tt.want {
+				t.Errorf("normalizeJobMarket(%q, %q) = %q, want %q", tt.market, tt.countryCode, got, tt.want)
 			}
 		})
 	}

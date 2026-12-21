@@ -255,7 +255,7 @@ $$;
 
 DO $$
 BEGIN
-    CREATE TYPE job_scope_enum AS ENUM ('local', 'foreign');
+    CREATE TYPE job_market_enum AS ENUM ('local', 'foreign');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
 END
@@ -301,7 +301,7 @@ CREATE TABLE IF NOT EXISTS meta_data (
     country_id              INT    REFERENCES country(id)              ON DELETE SET NULL,
 
     -- where the work is performed: 'local' = Sri Lanka, 'foreign' = abroad
-    job_scope               job_scope_enum NOT NULL,
+    job_market               job_market_enum NOT NULL,
 
     posted_at               TIMESTAMPTZ NOT NULL,
     end_date                TIMESTAMPTZ,

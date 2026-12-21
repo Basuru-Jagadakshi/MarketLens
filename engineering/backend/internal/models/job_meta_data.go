@@ -6,13 +6,13 @@ import (
 	"github.com/lib/pq"
 )
 
-// JobScope says where a job's work is performed: inside Sri Lanka or abroad.
-// The dashboard only counts JobScopeLocal jobs.
-type JobScope string
+// JobMarket says where a job's work is performed: inside Sri Lanka or abroad.
+// The dashboard only counts JobMarketLocal jobs.
+type JobMarket string
 
 const (
-	JobScopeLocal   JobScope = "local"
-	JobScopeForeign JobScope = "foreign"
+	JobMarketLocal   JobMarket = "local"
+	JobMarketForeign JobMarket = "foreign"
 )
 
 type JobMetaData struct {
@@ -44,7 +44,7 @@ type JobMetaData struct {
 	EmploymentSector      *EmploymentSector    `json:"employment_sector"   gorm:"foreignKey:EmploymentSectorID"`
 	CountryID             *uint                `json:"country_id"`
 	Country               *Country             `json:"country"            gorm:"foreignKey:CountryID"`
-	JobScope              JobScope             `json:"job_scope"          gorm:"type:job_scope_enum;not null"`
+	JobMarket             JobMarket            `json:"job_market"          gorm:"type:job_market_enum;not null"`
 	PostedAt              time.Time            `json:"posted_at"          gorm:"not null"`
 	EndDate               *time.Time           `json:"end_date"`
 	MinhashSignature      pq.Int64Array        `json:"minhash_signature"  gorm:"type:integer[]"`

@@ -736,7 +736,7 @@ func TestStore_SaveOneJob_Country(t *testing.T) {
 			job := &models.JobPost{
 				JobRole:  "Driver",
 				WorkMode: models.WorkModeOnsite,
-				MetaData: models.JobMetaData{Country: tt.country, JobScope: models.JobScopeLocal, PostedAt: time.Now()},
+				MetaData: models.JobMetaData{Country: tt.country, JobMarket: models.JobMarketLocal, PostedAt: time.Now()},
 			}
 			// A miss must not fail the job, unlike an unregistered province.
 			if err := store.SaveOneJob(context.Background(), job, nil); err != nil {

@@ -453,7 +453,7 @@ type extractedJob struct {
 			Province string `json:"province"`
 		} `json:"geo_data"`
 		CountryCode           string  `json:"country_code"`
-		JobScope              string  `json:"job_scope"`
+		JobMarket             string  `json:"job_market"`
 		PostedAt              string  `json:"posted_at"`
 		ConfidenceScore       float64 `json:"confidence_score"`
 		FormalityID           uint    `json:"formality_id"`
@@ -533,7 +533,7 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 
 	workMode := normalizeWorkMode(extracted.WorkMode)
 	countryCode := normalizeCountryCode(extracted.MetaData.CountryCode)
-	jobScope := normalizeJobScope(extracted.MetaData.JobScope, countryCode)
+	jobMarket := normalizeJobMarket(extracted.MetaData.JobMarket, countryCode)
 
 	// The save step looks the code up in the country table. A code that is
 	// not there leaves the country empty instead of failing the job.
@@ -543,7 +543,7 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 	}
 
 	var geoData *models.GeoData
-	if province := strings.TrimSpace(extracted.MetaData.GeoData.Province); province != "" && jobScope == models.JobScopeLocal {
+	if province := strings.TrimSpace(extracted.MetaData.GeoData.Province); province != "" && jobMarket == models.JobMarketLocal {
 		geoData = &models.GeoData{Province: province}
 	}
 
@@ -572,7 +572,7 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 		MetaData: models.JobMetaData{
 			CrawlerRunID:          &crawlerRunID,
 			GeoData:               geoData,
-			JobScope:              jobScope,
+			JobMarket:             jobMarket,
 			Country:               country,
 			Source:                sourceRef,
 			SourceID:              sourceID,
@@ -624,21 +624,21 @@ func normalizeCountryCode(raw string) string {
 	return code
 }
 
-// normalizeJobScope lower-cases and trims the LLM's job_scope and accepts only
-// local or foreign. When it is anything else, the scope is decided from the
+// normalizeJobMarket lower-cases and trims the LLM's job_market and accepts only
+// local or foreign. When it is anything else, the job market is decided from the
 // normalized country code: a code other than Sri Lanka's is foreign, and Sri
 // Lanka or no code is local. The result is always a valid enum value, because
 // an invalid one would fail the insert, and the retries would each rerun the
 // LLM extraction for nothing.
-func normalizeJobScope(raw, countryCode string) models.JobScope {
-	switch s := models.JobScope(strings.ToLower(strings.TrimSpace(raw))); s {
-	case models.JobScopeLocal, models.JobScopeForeign:
+func normalizeJobMarket(raw, countryCode string) models.JobMarket {
+	switch s := models.JobMarket(strings.ToLower(strings.TrimSpace(raw))); s {
+	case models.JobMarketLocal, models.JobMarketForeign:
 		return s
 	}
 	if countryCode != "" && countryCode != models.CountryCodeSriLanka {
-		return models.JobScopeForeign
+		return models.JobMarketForeign
 	}
-	return models.JobScopeLocal
+	return models.JobMarketLocal
 }
 
 func parsePostedAt(raw string) (time.Time, error) {
