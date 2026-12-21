@@ -111,6 +111,15 @@ func jobIDs(jobs []models.JobPost) map[uint]bool {
 	return ids
 }
 
+func seedCountry(t *testing.T, db *gorm.DB, code, name string) uint {
+	t.Helper()
+	country := models.Country{Code: code, Name: name}
+	if err := db.Create(&country).Error; err != nil {
+		t.Fatalf("failed to create country %q: %v", code, err)
+	}
+	return country.ID
+}
+
 func seedProvince(t *testing.T, db *gorm.DB, province string) uint {
 	t.Helper()
 	geo := models.GeoData{Province: province}

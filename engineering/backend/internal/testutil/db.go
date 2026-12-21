@@ -65,6 +65,7 @@ func migrateAll(db *gorm.DB) error {
 		&models.Source{},
 		&models.Experience{},
 		&models.GeoData{},
+		&models.Country{},
 		&models.Formality{},
 		&models.Gender{},
 		&models.VocationalEducation{},

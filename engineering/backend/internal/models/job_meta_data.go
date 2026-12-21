@@ -15,10 +15,6 @@ const (
 	JobScopeForeign JobScope = "foreign"
 )
 
-// CountryNotSpecified is stored in JobMetaData.Country when the ad does not
-// say which country the work is in.
-const CountryNotSpecified = "Not specified"
-
 type JobMetaData struct {
 	ID                    uint                 `json:"-"                  gorm:"primaryKey"`
 	JobPostID             uint                 `json:"job_post_id"        gorm:"unique;not null"`
@@ -46,8 +42,9 @@ type JobMetaData struct {
 	VocationalEducation   *VocationalEducation `json:"vocational_education"   gorm:"foreignKey:VocationalEducationID"`
 	EmploymentSectorID    *uint                `json:"employment_sector_id"`
 	EmploymentSector      *EmploymentSector    `json:"employment_sector"   gorm:"foreignKey:EmploymentSectorID"`
+	CountryID             *uint                `json:"country_id"`
+	Country               *Country             `json:"country"            gorm:"foreignKey:CountryID"`
 	JobScope              JobScope             `json:"job_scope"          gorm:"type:job_scope_enum;not null"`
-	Country               string               `json:"country"            gorm:"size:100;not null"`
 	PostedAt              time.Time            `json:"posted_at"          gorm:"not null"`
 	EndDate               *time.Time           `json:"end_date"`
 	MinhashSignature      pq.Int64Array        `json:"minhash_signature"  gorm:"type:integer[]"`

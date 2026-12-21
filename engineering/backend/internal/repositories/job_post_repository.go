@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"marketlens-go-backend/internal/models"
 	"time"
 
@@ -248,6 +249,24 @@ func (r *Store) saveOneJob(ctx context.Context, job *models.JobPost, lshIndexRec
 			job.MetaData.GeoDataID = &geo.ID
 		}
 		job.MetaData.GeoData = nil
+
+		// Country (lookup only, no create). Unlike the province, a code that is
+		// not in the country table does not fail the job: the country is
+		// secondary data, so the job is saved with no country instead. Find
+		// with a limit is used so a miss is not logged as an error by GORM.
+		if job.MetaData.Country != nil && job.MetaData.Country.Code != "" {
+			var country models.Country
+			result := tx.Where("code = ?", job.MetaData.Country.Code).Limit(1).Find(&country)
+			if result.Error != nil {
+				return wrapSaveErr(result.Error, "country lookup failed")
+			}
+			if result.RowsAffected == 0 {
+				log.Printf("country code %q is not in the country table; saving the job with no country", job.MetaData.Country.Code)
+			} else {
+				job.MetaData.CountryID = &country.ID
+			}
+		}
+		job.MetaData.Country = nil
 
 		// Source (lookup only, no create: sources are created through the API).
 		// Deleted sources are excluded by GORM's soft-delete filter. A disabled

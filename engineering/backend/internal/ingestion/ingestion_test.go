@@ -21,7 +21,7 @@ func loadJobs(t *testing.T, db *gorm.DB) []models.JobPost {
 	t.Helper()
 
 	var jobs []models.JobPost
-	if err := db.Preload("MetaData").Preload("JobType").Preload("Skills").Order("id ASC").Find(&jobs).Error; err != nil {
+	if err := db.Preload("MetaData").Preload("MetaData.Country").Preload("JobType").Preload("Skills").Order("id ASC").Find(&jobs).Error; err != nil {
 		t.Fatalf("loading saved jobs: %v", err)
 	}
 	return jobs
@@ -200,7 +200,7 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 			name: "foreign job stores its country and scope and has no province",
 			respond: extractionResponder(strings.Replace(validExtractionJSON,
 				`"geo_data": {"province": "Western"},`,
-				`"geo_data": {"province": "Western"}, "country": "United Arab Emirates", "job_scope": "foreign",`, 1)),
+				`"geo_data": {"province": "Western"}, "country_code": "AE", "job_scope": "foreign",`, 1)),
 			batch: []ingestion.RawJobInput{
 				rawJob("job-1", "Gulf Hospitality", "Hotel Waiter", "Dubai", "Overseas hotel vacancy recruited through a Colombo agency.", "Test", 1),
 			},
@@ -210,8 +210,8 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 				if meta.JobScope != models.JobScopeForeign {
 					t.Errorf("expected JobScope foreign, got %q", meta.JobScope)
 				}
-				if meta.Country != "United Arab Emirates" {
-					t.Errorf("expected Country United Arab Emirates, got %q", meta.Country)
+				if meta.Country == nil || meta.Country.Code != "AE" {
+					t.Errorf("expected the AE country, got %+v", meta.Country)
 				}
 				if meta.GeoDataID != nil {
 					t.Errorf("expected no province for a foreign job, got GeoDataID %d", *meta.GeoDataID)
@@ -219,9 +219,29 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 			},
 		},
 		{
-			// Fields the LLM left out fall back to local / Not specified, so the
-			// insert never fails on a NOT NULL column.
-			name:    "omitted country and scope become local and Not specified",
+			// The LLM gave a code but no usable scope, so the scope follows the code.
+			name: "scope is derived from the country code when the LLM omits it",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": ""}, "country_code": "ae",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Gulf Hospitality", "Hotel Waiter", "Dubai", "Overseas hotel vacancy with a lower-case country code.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobScope != models.JobScopeForeign {
+					t.Errorf("expected JobScope foreign, got %q", meta.JobScope)
+				}
+				if meta.Country == nil || meta.Country.Code != "AE" {
+					t.Errorf("expected the lower-case code to resolve to the AE country, got %+v", meta.Country)
+				}
+			},
+		},
+		{
+			// Fields the LLM left out fall back to local with no country, so the
+			// insert never fails on the NOT NULL scope column.
+			name:    "omitted country code and scope become local with no country",
 			respond: extractionResponder(validExtractionJSON),
 			batch: []ingestion.RawJobInput{
 				rawJob("job-1", "Test Co", "Tester", "Colombo", "Testing missing country handling", "Test", 1),
@@ -232,11 +252,32 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 				if meta.JobScope != models.JobScopeLocal {
 					t.Errorf("expected JobScope local, got %q", meta.JobScope)
 				}
-				if meta.Country != models.CountryNotSpecified {
-					t.Errorf("expected Country %q, got %q", models.CountryNotSpecified, meta.Country)
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
 				}
 				if meta.GeoDataID == nil {
 					t.Error("expected the local job to keep its province")
+				}
+			},
+		},
+		{
+			// A code that is not in the country table must not fail the job: the
+			// job is saved with no country.
+			name: "unknown country code saves the job with no country",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "QQ", "job_scope": "foreign",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Test Co", "Tester", "Somewhere", "Testing a country code that is not in the country table.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.CountryID != nil {
+					t.Errorf("expected no country for an unknown code, got CountryID %d", *meta.CountryID)
+				}
+				if meta.JobScope != models.JobScopeForeign {
+					t.Errorf("expected the LLM's foreign scope to be kept, got %q", meta.JobScope)
 				}
 			},
 		},

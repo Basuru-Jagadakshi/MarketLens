@@ -37,8 +37,8 @@ var Schema = map[string]any{
 					},
 					"required": []string{"province"},
 				},
-				"country":   map[string]any{"type": "string"},
-				"job_scope": map[string]any{"type": "string", "enum": []string{"local", "foreign"}},
+				"country_code": map[string]any{"type": "string", "pattern": `^([A-Z]{2})?$`},
+				"job_scope":    map[string]any{"type": "string", "enum": []string{"local", "foreign"}},
 				"posted_at": map[string]any{
 					"type":    "string",
 					"pattern": `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`,
@@ -52,7 +52,7 @@ var Schema = map[string]any{
 				"experience_id":           map[string]any{"type": "integer"},
 			},
 			"required": []string{
-				"geo_data", "country", "job_scope", "confidence_score",
+				"geo_data", "country_code", "job_scope", "confidence_score",
 				"formality_id", "gender_id", "vocational_education_id",
 				"employment_sector_id", "education_level_id", "experience_id",
 			},
@@ -95,15 +95,17 @@ Default: "onsite"
 
 4. 'meta_data': Object containing all metadata fields:
 
-- 'country': The country where the work is performed, as its English name (e.g. "Sri Lanka", "United Arab Emirates").
-    Use the location, employer and description. If the text does not say, use "Not specified". Do not guess.
-    Default: "Not specified"
+- 'country_code': The ISO 3166-1 alpha-2 code of the country where the work is performed, in capital letters
+    (e.g. "LK" for Sri Lanka, "AE" for the United Arab Emirates, "GB" for the United Kingdom, "SA" for Saudi Arabia).
+    Use the location, employer and description. A city maps to its country (e.g. Dubai is "AE").
+    If the text does not say, use an empty string "". Do not guess.
+    Default: ""
 
 - 'job_scope': Whether the work is performed inside or outside Sri Lanka.
     Must be one of: "local", "foreign"
     - "foreign": the work is performed outside Sri Lanka. This includes Sri Lankan recruitment agencies advertising overseas jobs.
     - "local": the work is performed in Sri Lanka.
-    If the country is "Not specified", decide from other clues (currency, phone codes, employer, wording). If there is no clue at all, use "local".
+    If the country_code is empty, decide from other clues (currency, phone codes, employer, wording). If there is no clue at all, use "local".
     Default: "local"
 
 - 'geo_data': Infer the Sri Lankan province from the location text, ONLY when job_scope is "local".

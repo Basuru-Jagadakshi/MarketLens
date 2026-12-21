@@ -711,3 +711,50 @@ func TestStore_SaveOneJob_SourceID(t *testing.T) {
 		})
 	}
 }
+
+// ---------- SaveOneJob country lookup ----------
+
+func TestStore_SaveOneJob_Country(t *testing.T) {
+	tests := []struct {
+		name    string
+		country *models.Country
+		// wantLinked is whether the saved job should point at the seeded LK row.
+		wantLinked bool
+	}{
+		{"a known code is linked to its country", &models.Country{Code: "LK"}, true},
+		{"an unknown code is saved with no country", &models.Country{Code: "QQ"}, false},
+		{"an empty code is saved with no country", &models.Country{Code: ""}, false},
+		{"no country is saved with no country", nil, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := testutil.SetupTestDB(t)
+			store := repositories.NewStore(db)
+			lkID := seedCountry(t, db, "LK", "Sri Lanka")
+
+			job := &models.JobPost{
+				JobRole:  "Driver",
+				WorkMode: models.WorkModeOnsite,
+				MetaData: models.JobMetaData{Country: tt.country, JobScope: models.JobScopeLocal, PostedAt: time.Now()},
+			}
+			// A miss must not fail the job, unlike an unregistered province.
+			if err := store.SaveOneJob(context.Background(), job, nil); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			meta := loadMeta(t, db, job.ID)
+			if tt.wantLinked {
+				if meta.CountryID == nil || *meta.CountryID != lkID {
+					t.Errorf("expected CountryID %d, got %v", lkID, meta.CountryID)
+				}
+			} else if meta.CountryID != nil {
+				t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+			}
+			// The lookup never creates a country row.
+			if got := countRows(t, db, &models.Country{}, "1 = 1"); got != 1 {
+				t.Errorf("expected the country table to still hold 1 row, got %d", got)
+			}
+		})
+	}
+}

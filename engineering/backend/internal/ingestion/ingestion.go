@@ -452,7 +452,7 @@ type extractedJob struct {
 		GeoData struct {
 			Province string `json:"province"`
 		} `json:"geo_data"`
-		Country               string  `json:"country"`
+		CountryCode           string  `json:"country_code"`
 		JobScope              string  `json:"job_scope"`
 		PostedAt              string  `json:"posted_at"`
 		ConfidenceScore       float64 `json:"confidence_score"`
@@ -532,8 +532,15 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 	crawlerRunID := raw.CrawlerRunID
 
 	workMode := normalizeWorkMode(extracted.WorkMode)
-	country := normalizeCountry(extracted.MetaData.Country)
-	jobScope := normalizeJobScope(extracted.MetaData.JobScope, country)
+	countryCode := normalizeCountryCode(extracted.MetaData.CountryCode)
+	jobScope := normalizeJobScope(extracted.MetaData.JobScope, countryCode)
+
+	// The save step looks the code up in the country table. A code that is
+	// not there leaves the country empty instead of failing the job.
+	var country *models.Country
+	if countryCode != "" {
+		country = &models.Country{Code: countryCode}
+	}
 
 	var geoData *models.GeoData
 	if province := strings.TrimSpace(extracted.MetaData.GeoData.Province); province != "" && jobScope == models.JobScopeLocal {
@@ -597,27 +604,38 @@ func normalizeWorkMode(raw string) models.WorkMode {
 	return models.WorkModeOnsite
 }
 
-// normalizeCountry trims the LLM's country; an empty value means the ad did
-// not name one.
-func normalizeCountry(raw string) string {
-	if c := strings.TrimSpace(raw); c != "" {
-		return c
+// countryCodeAliases maps codes the LLM commonly writes that are not the ISO
+// 3166-1 alpha-2 code of the country.
+var countryCodeAliases = map[string]string{"UK": "GB"}
+
+// normalizeCountryCode trims and upper-cases the LLM's country code and returns
+// it only if it has the shape of an alpha-2 code (two letters). Anything else,
+// including the empty string the prompt asks for when the ad names no country,
+// gives "". Whether the code is a real country is decided by the country table
+// when the job is saved.
+func normalizeCountryCode(raw string) string {
+	code := strings.ToUpper(strings.TrimSpace(raw))
+	if alias, ok := countryCodeAliases[code]; ok {
+		code = alias
 	}
-	return models.CountryNotSpecified
+	if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+		return ""
+	}
+	return code
 }
 
 // normalizeJobScope lower-cases and trims the LLM's job_scope and accepts only
 // local or foreign. When it is anything else, the scope is decided from the
-// already-normalized country: a named country other than Sri Lanka is foreign,
-// and Sri Lanka, "Not specified" or an empty country is local. The result is
-// always a valid enum value, because an invalid one would fail the insert, and
-// the retries would each rerun the LLM extraction for nothing.
-func normalizeJobScope(raw, country string) models.JobScope {
+// normalized country code: a code other than Sri Lanka's is foreign, and Sri
+// Lanka or no code is local. The result is always a valid enum value, because
+// an invalid one would fail the insert, and the retries would each rerun the
+// LLM extraction for nothing.
+func normalizeJobScope(raw, countryCode string) models.JobScope {
 	switch s := models.JobScope(strings.ToLower(strings.TrimSpace(raw))); s {
 	case models.JobScopeLocal, models.JobScopeForeign:
 		return s
 	}
-	if c := strings.TrimSpace(country); c != "" && !strings.EqualFold(c, models.CountryNotSpecified) && !strings.EqualFold(c, "Sri Lanka") {
+	if countryCode != "" && countryCode != models.CountryCodeSriLanka {
 		return models.JobScopeForeign
 	}
 	return models.JobScopeLocal

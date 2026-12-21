@@ -85,7 +85,6 @@ func seedAnalyticsData(t *testing.T, db *gorm.DB) analyticsData {
 				EmploymentSectorID:    &sector.ID,
 				VocationalEducationID: &vocational.ID,
 				JobScope:              scope,
-				Country:               models.CountryNotSpecified,
 				PostedAt:              postedAt,
 			},
 		})
