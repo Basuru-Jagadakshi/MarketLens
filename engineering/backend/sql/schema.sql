@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS geo_data (
     updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
--- ISO 3166-1 countries. code is the alpha-2 code the LLM returns (e.g. 'LK');
+-- ISO 3166-1 countries. code is the alpha-2 code (e.g. 'LK');
 -- jobs point at a row through meta_data.country_id.
 CREATE TABLE IF NOT EXISTS country (
     id          SERIAL PRIMARY KEY,
