@@ -534,7 +534,11 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 
 	workMode := normalizeWorkMode(extracted.WorkMode)
 	countryCode := normalizeCountryCode(extracted.MetaData.CountryCode)
-	jobMarket := normalizeJobMarket(extracted.MetaData.JobMarket, countryCode)
+	jobMarket, overridden := normalizeJobMarket(extracted.MetaData.JobMarket, countryCode)
+	if overridden {
+		log.Printf("ingestion: job %s: job_market %q contradicts country_code %q; using %q",
+			raw.JobID, extracted.MetaData.JobMarket, countryCode, jobMarket)
+	}
 
 	// The save step looks the code up in the country table. A code that is
 	// not there leaves the country empty instead of failing the job.
@@ -629,21 +633,33 @@ func normalizeCountryCode(raw string) string {
 	return code
 }
 
-// normalizeJobMarket lower-cases and trims the LLM's job_market and accepts only
-// local or foreign. When it is anything else, the job market is decided from the
-// normalized country code: a code other than Sri Lanka's is foreign, and Sri
-// Lanka or no code is local. The result is always a valid enum value, because
-// an invalid one would fail the insert, and the retries would each rerun the
-// LLM extraction for nothing.
-func normalizeJobMarket(raw, countryCode string) models.JobMarket {
-	switch s := models.JobMarket(strings.ToLower(strings.TrimSpace(raw))); s {
-	case models.JobMarketLocal, models.JobMarketForeign:
-		return s
+// normalizeJobMarket decides the job market. When there is a country code it
+// decides: Sri Lanka's code is local and any other is foreign, because the job
+// market is where the work is performed and the code is the more specific
+// answer to the same question. So the two fields can never disagree, and
+// overridden reports that the LLM's own job_market (trimmed and lower-cased)
+// was a valid one that said otherwise, for the caller to log.
+//
+// Without a code, the LLM's job_market is used when it is local or foreign, and
+// anything else is local. The result is always a valid enum value, because an
+// invalid one would fail the insert, and the retries would each rerun the LLM
+// extraction for nothing. A contradiction is never an error for the same reason:
+// the LLM answers the same way on a retry.
+func normalizeJobMarket(raw, countryCode string) (market models.JobMarket, overridden bool) {
+	given := models.JobMarket(strings.ToLower(strings.TrimSpace(raw)))
+	validGiven := given == models.JobMarketLocal || given == models.JobMarketForeign
+
+	if countryCode != "" {
+		market = models.JobMarketForeign
+		if countryCode == models.CountryCodeSriLanka {
+			market = models.JobMarketLocal
+		}
+		return market, validGiven && given != market
 	}
-	if countryCode != "" && countryCode != models.CountryCodeSriLanka {
-		return models.JobMarketForeign
+	if validGiven {
+		return given, false
 	}
-	return models.JobMarketLocal
+	return models.JobMarketLocal, false
 }
 
 func parsePostedAt(raw string) (time.Time, error) {

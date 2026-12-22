@@ -105,6 +105,7 @@ Default: "onsite"
     Must be one of: "local", "foreign"
     - "foreign": the work is performed outside Sri Lanka. This includes Sri Lankan recruitment agencies advertising overseas jobs.
     - "local": the work is performed in Sri Lanka.
+    It must agree with country_code: "local" if the country_code is "LK", "foreign" for any other country_code. Sri Lanka's code is "LK", never "SL".
     If the country_code is empty, decide from other clues (currency, phone codes, employer, wording). If there is no clue at all, use "local".
     Default: "local"
 

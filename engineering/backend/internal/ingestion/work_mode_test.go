@@ -30,27 +30,36 @@ func TestNormalizeWorkMode(t *testing.T) {
 
 func TestNormalizeJobMarket(t *testing.T) {
 	tests := []struct {
-		name        string
-		market      string
-		countryCode string
-		want        models.JobMarket
+		name           string
+		market         string
+		countryCode    string
+		want           models.JobMarket
+		wantOverridden bool
 	}{
-		{"local", "local", "LK", models.JobMarketLocal},
-		{"foreign", "foreign", "AE", models.JobMarketForeign},
-		{"trims and lower-cases foreign", " Foreign ", "", models.JobMarketForeign},
-		{"lower-cases local", "LOCAL", "", models.JobMarketLocal},
-		{"a valid job market wins over the country", "local", "AE", models.JobMarketLocal},
-		{"invalid job market, foreign country", "overseas", "AE", models.JobMarketForeign},
-		{"empty job market, foreign country", "", "QA", models.JobMarketForeign},
-		{"invalid job market, Sri Lanka", "overseas", "LK", models.JobMarketLocal},
-		{"empty job market, Sri Lanka", "", "LK", models.JobMarketLocal},
-		{"invalid job market, no country", "overseas", "", models.JobMarketLocal},
-		{"empty job market, no country", "", "", models.JobMarketLocal},
+		{"local with Sri Lanka", "local", "LK", models.JobMarketLocal, false},
+		{"foreign with another country", "foreign", "AE", models.JobMarketForeign, false},
+		{"trims and lower-cases foreign", " Foreign ", "AE", models.JobMarketForeign, false},
+		{"lower-cases local", "LOCAL", "LK", models.JobMarketLocal, false},
+		{"local with another country is foreign", "local", "GB", models.JobMarketForeign, true},
+		{"foreign with Sri Lanka is local", "foreign", "LK", models.JobMarketLocal, true},
+		{"the contradiction is found whatever the case", " LOCAL ", "AE", models.JobMarketForeign, true},
+		{"invalid job market, foreign country", "overseas", "AE", models.JobMarketForeign, false},
+		{"empty job market, foreign country", "", "QA", models.JobMarketForeign, false},
+		{"invalid job market, Sri Lanka", "overseas", "LK", models.JobMarketLocal, false},
+		{"empty job market, Sri Lanka", "", "LK", models.JobMarketLocal, false},
+		{"foreign without a country", " Foreign ", "", models.JobMarketForeign, false},
+		{"local without a country", "LOCAL", "", models.JobMarketLocal, false},
+		{"invalid job market, no country", "overseas", "", models.JobMarketLocal, false},
+		{"empty job market, no country", "", "", models.JobMarketLocal, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := normalizeJobMarket(tt.market, tt.countryCode); got != tt.want {
+			got, overridden := normalizeJobMarket(tt.market, tt.countryCode)
+			if got != tt.want {
 				t.Errorf("normalizeJobMarket(%q, %q) = %q, want %q", tt.market, tt.countryCode, got, tt.want)
+			}
+			if overridden != tt.wantOverridden {
+				t.Errorf("normalizeJobMarket(%q, %q) overridden = %v, want %v", tt.market, tt.countryCode, overridden, tt.wantOverridden)
 			}
 		})
 	}
