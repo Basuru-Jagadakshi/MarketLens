@@ -783,3 +783,43 @@ func TestStore_SaveOneJob_Country(t *testing.T) {
 		})
 	}
 }
+
+func TestStore_SaveOneJob_CountryLookupError(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	store := repositories.NewStore(db)
+	if err := db.Migrator().DropTable(&models.Country{}); err != nil {
+		t.Fatalf("failed to drop the country table: %v", err)
+	}
+
+	// The employer is saved before the country is looked up, so it shows
+	// whether the failure rolls the whole job back.
+	job := &models.JobPost{
+		JobRole:  "Driver",
+		WorkMode: models.WorkModeOnsite,
+		Employer: &models.Employer{Name: "Acme"},
+		MetaData: models.JobMetaData{Country: &models.Country{Code: "LK"}, JobMarket: models.JobMarketLocal, PostedAt: time.Now()},
+	}
+	// Unlike an unknown code, a lookup that cannot run fails the job.
+	err := store.SaveOneJob(context.Background(), job, nil)
+	if err == nil {
+		t.Fatal("expected an error when the country lookup fails")
+	}
+	// Whether the failure counts as transient depends on the database's error
+	// code, which SQLite does not give, so only the failing step is checked.
+	if !strings.Contains(err.Error(), "country lookup failed") {
+		t.Errorf("expected the error to name the country lookup, got: %v", err)
+	}
+
+	for _, m := range []struct {
+		name  string
+		model interface{}
+	}{
+		{"job_post", &models.JobPost{}},
+		{"meta_data", &models.JobMetaData{}},
+		{"employer", &models.Employer{}},
+	} {
+		if got := countRows(t, db, m.model, ""); got != 0 {
+			t.Errorf("expected the failed save to roll back %s, got %d rows", m.name, got)
+		}
+	}
+}
