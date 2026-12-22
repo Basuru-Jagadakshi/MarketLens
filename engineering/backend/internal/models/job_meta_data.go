@@ -6,7 +6,7 @@ import (
 	"github.com/lib/pq"
 )
 
-// JobMarket says where a job's work is performed: inside Sri Lanka or abroad.
+// JobMarket says where a job's work is performed: inside Sri Lanka (local) or abroad (foreign).
 type JobMarket string
 
 const (
