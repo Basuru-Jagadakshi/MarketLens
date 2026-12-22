@@ -715,23 +715,36 @@ func TestStore_SaveOneJob_SourceID(t *testing.T) {
 // ---------- SaveOneJob country lookup ----------
 
 func TestStore_SaveOneJob_Country(t *testing.T) {
+	// Several countries are seeded so a job can only end up with the right one
+	// by matching on the code, not by being linked to the only row there is.
 	tests := []struct {
 		name    string
 		country *models.Country
-		// wantLinked is whether the saved job should point at the seeded LK row.
-		wantLinked bool
+		// wantName is the name of the country the saved job should point at;
+		// empty means it should point at none.
+		wantName string
 	}{
-		{"a known code is linked to its country", &models.Country{Code: "LK"}, true},
-		{"an unknown code is saved with no country", &models.Country{Code: "QQ"}, false},
-		{"an empty code is saved with no country", &models.Country{Code: ""}, false},
-		{"no country is saved with no country", nil, false},
+		{"a known code is linked to its country", &models.Country{Code: "LK"}, "Sri Lanka"},
+		{"another known code is linked to its own country", &models.Country{Code: "AE"}, "United Arab Emirates"},
+		{"a third known code is linked to its own country", &models.Country{Code: "GB"}, "United Kingdom"},
+		{"an unknown code is saved with no country", &models.Country{Code: "QQ"}, ""},
+		{"an empty code is saved with no country", &models.Country{Code: ""}, ""},
+		{"no country is saved with no country", nil, ""},
+	}
+	seeded := []struct{ code, name string }{
+		{"LK", "Sri Lanka"},
+		{"AE", "United Arab Emirates"},
+		{"GB", "United Kingdom"},
+		{"QA", "Qatar"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := testutil.SetupTestDB(t)
 			store := repositories.NewStore(db)
-			lkID := seedCountry(t, db, "LK", "Sri Lanka")
+			for _, c := range seeded {
+				seedCountry(t, db, c.code, c.name)
+			}
 
 			job := &models.JobPost{
 				JobRole:  "Driver",
@@ -744,16 +757,28 @@ func TestStore_SaveOneJob_Country(t *testing.T) {
 			}
 
 			meta := loadMeta(t, db, job.ID)
-			if tt.wantLinked {
-				if meta.CountryID == nil || *meta.CountryID != lkID {
-					t.Errorf("expected CountryID %d, got %v", lkID, meta.CountryID)
+			if tt.wantName == "" {
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
 				}
-			} else if meta.CountryID != nil {
-				t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+			} else {
+				if meta.CountryID == nil {
+					t.Fatalf("expected the country %q, got none", tt.wantName)
+				}
+				var got models.Country
+				if err := db.First(&got, *meta.CountryID).Error; err != nil {
+					t.Fatalf("failed to load country %d: %v", *meta.CountryID, err)
+				}
+				if got.Name != tt.wantName {
+					t.Errorf("expected country %q, got %q", tt.wantName, got.Name)
+				}
+				if got.Code != tt.country.Code {
+					t.Errorf("expected code %q, got %q", tt.country.Code, got.Code)
+				}
 			}
 			// The lookup never creates a country row.
-			if got := countRows(t, db, &models.Country{}, "1 = 1"); got != 1 {
-				t.Errorf("expected the country table to still hold 1 row, got %d", got)
+			if got := countRows(t, db, &models.Country{}, "1 = 1"); got != int64(len(seeded)) {
+				t.Errorf("expected the country table to still hold %d rows, got %d", len(seeded), got)
 			}
 		})
 	}
