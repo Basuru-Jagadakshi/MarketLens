@@ -17,6 +17,7 @@ import (
 	"marketlens-go-backend/internal/repositories"
 	"marketlens-go-backend/internal/service"
 
+	"golang.org/x/text/language"
 	"gorm.io/gorm"
 )
 
@@ -604,21 +605,25 @@ func normalizeWorkMode(raw string) models.WorkMode {
 	return models.WorkModeOnsite
 }
 
-// countryCodeAliases maps codes the LLM commonly writes that are not the ISO
-// 3166-1 alpha-2 code of the country.
-var countryCodeAliases = map[string]string{"UK": "GB"}
-
-// normalizeCountryCode trims and upper-cases the LLM's country code and returns
-// it only if it has the shape of an alpha-2 code (two letters). Anything else,
-// including the empty string the prompt asks for when the ad names no country,
-// gives "". Whether the code is a real country is decided by the country table
-// when the job is saved.
+// normalizeCountryCode turns the LLM's country code into the ISO 3166-1
+// alpha-2 code the country table is keyed by, or "" when it is not one. The
+// language package accepts alpha-2, alpha-3 and numeric codes in any case and
+// canonicalizes the ones ISO has replaced, so "uk", "GBR" and "826" all become
+// "GB" and the retired "BU" becomes "MM". Names and made-up codes such as
+// "UAE" or "Sri Lanka", and the empty string the prompt asks for when the ad
+// names no country, give "".
+//
+// A code that is well-formed but not a country in the table ("QQ") still comes
+// back as is: whether it is a real country is decided by the country table when
+// the job is saved.
 func normalizeCountryCode(raw string) string {
-	code := strings.ToUpper(strings.TrimSpace(raw))
-	if alias, ok := countryCodeAliases[code]; ok {
-		code = alias
+	region, err := language.ParseRegion(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
 	}
-	if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+	code := region.Canonicalize().String()
+	// Regions such as the world ("001") have no alpha-2 code.
+	if len(code) != 2 {
 		return ""
 	}
 	return code

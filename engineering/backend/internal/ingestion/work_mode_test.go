@@ -58,25 +58,34 @@ func TestNormalizeJobMarket(t *testing.T) {
 
 func TestNormalizeCountryCode(t *testing.T) {
 	tests := []struct {
+		name string
 		in   string
 		want string
 	}{
-		{"LK", "LK"},
-		{"ae", "AE"},
-		{"  Qa ", "QA"},
-		{"UK", "GB"},
-		{"uk", "GB"},
-		{"", ""},
-		{"   ", ""},
-		{"UAE", ""},
-		{"Sri Lanka", ""},
-		{"L", ""},
-		{"L1", ""},
-		{"1K", ""},
-		{"Å", ""},
+		{"alpha-2 code", "LK", "LK"},
+		{"lower case", "ae", "AE"},
+		{"mixed case and spaces", "  Qa ", "QA"},
+		{"UK is reserved for the United Kingdom, ISO uses GB", "UK", "GB"},
+		{"UK in lower case", "uk", "GB"},
+		{"alpha-3 code", "GBR", "GB"},
+		{"alpha-3 code in lower case", "are", "AE"},
+		{"another alpha-3 code", "USA", "US"},
+		{"numeric code", "840", "US"},
+		{"retired code is replaced", "BU", "MM"},
+		{"well-formed code that is not a country is left to the country table", "QQ", "QQ"},
+		{"empty", "", ""},
+		{"blank", "   ", ""},
+		{"made-up three-letter code", "UAE", ""},
+		{"another made-up code", "KSA", ""},
+		{"country name", "Sri Lanka", ""},
+		{"one letter", "L", ""},
+		{"letter and digit", "L1", ""},
+		{"digit and letter", "1K", ""},
+		{"non-ASCII", "Å", ""},
+		{"region with no alpha-2 code", "001", ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			if got := normalizeCountryCode(tt.in); got != tt.want {
 				t.Errorf("normalizeCountryCode(%q) = %q, want %q", tt.in, got, tt.want)
 			}
