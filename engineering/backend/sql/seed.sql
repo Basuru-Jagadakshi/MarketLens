@@ -103,6 +103,10 @@ INSERT INTO public.geo_data (id, longitude, latitude, province, created_at, upda
 --
 -- Data for Name: country; Type: TABLE DATA; Schema: public; Owner: app_user
 --
+-- ISO 3166-1 alpha-2 codes; English names from Unicode CLDR (golang.org/x/text),
+-- except Hong Kong, Macao, Myanmar, North Macedonia and Eswatini, which use
+-- their common short names.
+--
 
 INSERT INTO public.country (id, code, name, created_at, updated_at) VALUES (1, 'AD', 'Andorra', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
 INSERT INTO public.country (id, code, name, created_at, updated_at) VALUES (2, 'AE', 'United Arab Emirates', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
