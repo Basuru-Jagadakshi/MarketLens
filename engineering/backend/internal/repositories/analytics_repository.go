@@ -4,30 +4,39 @@ import (
 	"context"
 	"fmt"
 	"marketlens-go-backend/internal/models"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
 )
 
-// localJobMarketSQL restricts a query to jobs whose work is performed in Sri
-// Lanka. Every analytics query that counts jobs applies it next to its
-// meta_data.posted_at range, so foreign jobs never reach the dashboard.
+// metaDataConditions builds the meta_data condition shared by every analytics
+// query that counts jobs: the posted_at range, plus the job market when the
+// filter sets one. Callers pass the returned arguments right after the SQL.
 //
 // In a LEFT JOIN meta_data it must stay inside the ON clause: moved to WHERE it
 // would turn the join into an inner join and drop levels that have no jobs.
-const localJobMarketSQL = "meta_data.job_market = 'local'"
+func metaDataConditions(f models.AnalyticsFilter) (string, []any) {
+	conds := []string{"meta_data.posted_at >= ?", "meta_data.posted_at < ?"}
+	args := []any{f.From, exclusiveUpperBound(f.To)}
+	if f.JobMarket != nil {
+		conds = append(conds, "meta_data.job_market = ?")
+		args = append(args, string(*f.JobMarket))
+	}
+	return strings.Join(conds, " AND "), args
+}
 
 // levelRowExists reports whether id existed, at some point during
-// [fromDate, toDate], in the table backing the given hierarchy level — not
+// [f.From, f.To], in the table backing the given hierarchy level — not
 // just whether it's active right now, so a since-deleted row still counts
 // for a date range that predates its deletion.
-func (r *Store) levelRowExists(ctx context.Context, level string, id uint, fromDate, toDate time.Time) (bool, error) {
+func (r *Store) levelRowExists(ctx context.Context, level string, id uint, f models.AnalyticsFilter) (bool, error) {
 	table := models.LevelTable(level)
-	toDateExclusive := exclusiveUpperBound(toDate)
+	toDateExclusive := exclusiveUpperBound(f.To)
 	var exists bool
 	err := r.db.WithContext(ctx).Raw(
 		"SELECT EXISTS(SELECT 1 FROM "+table+" WHERE id = ? AND created_at < ? AND (deleted_at IS NULL OR deleted_at >= ?))",
-		id, toDateExclusive, fromDate,
+		id, toDateExclusive, f.From,
 	).Scan(&exists).Error
 	return exists, err
 }
@@ -35,16 +44,15 @@ func (r *Store) levelRowExists(ctx context.Context, level string, id uint, fromD
 // This function builds a subquery of job_post.ids that fall under the given
 // occupation/industry hierarchy level and id — used to scope other aggregations
 // (like employment sector breakdown) to that level.
-func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) (*gorm.DB, error) {
-	exists, err := r.levelRowExists(ctx, level, id, fromDate, toDate)
+func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) (*gorm.DB, error) {
+	metaWhere, metaArgs := metaDataConditions(f)
+	exists, err := r.levelRowExists(ctx, level, id, f)
 	if err != nil {
 		return nil, fmt.Errorf("checking %s %d exists: %w", level, id, err)
 	}
 	if !exists {
 		return nil, gorm.ErrRecordNotFound
 	}
-
-	toDateExclusive := exclusiveUpperBound(toDate)
 
 	if standard == "occupation" {
 		switch level {
@@ -57,7 +65,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN minor_group ON minor_group.id = unit_group.minor_group_id").
 				Joins("JOIN sub_major_group ON sub_major_group.id = minor_group.sub_major_group_id").
 				Where("sub_major_group.major_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "sub-major-group":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -67,7 +75,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN unit_group ON unit_group.id = occupation_group.unit_group_id").
 				Joins("JOIN minor_group ON minor_group.id = unit_group.minor_group_id").
 				Where("minor_group.sub_major_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "minor-group":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -76,7 +84,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN occupation_group ON occupation_group.id = meta_data.occupation_group_id").
 				Joins("JOIN unit_group ON unit_group.id = occupation_group.unit_group_id").
 				Where("unit_group.minor_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "unit-group":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -84,14 +92,14 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN meta_data ON meta_data.job_post_id = job_post.id").
 				Joins("JOIN occupation_group ON occupation_group.id = meta_data.occupation_group_id").
 				Where("occupation_group.unit_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "occupation-group":
 			return r.db.WithContext(ctx).Table("job_post").
 				Select("job_post.id").
 				Joins("JOIN meta_data ON meta_data.job_post_id = job_post.id").
 				Where("meta_data.occupation_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		default:
 			return nil, fmt.Errorf("invalid level '%s' for standard 'occupation'", level)
@@ -107,7 +115,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN industry_group ON industry_group.id = industry_class.industry_group_id").
 				Joins("JOIN industry_division ON industry_division.id = industry_group.industry_division_id").
 				Where("industry_division.industry_sector_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "industry-division":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -117,7 +125,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN industry_class ON industry_class.id = industry_subclass.industry_class_id").
 				Joins("JOIN industry_group ON industry_group.id = industry_class.industry_group_id").
 				Where("industry_group.industry_division_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "industry-group":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -126,7 +134,7 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN industry_subclass ON industry_subclass.id = meta_data.industry_subclass_id").
 				Joins("JOIN industry_class ON industry_class.id = industry_subclass.industry_class_id").
 				Where("industry_class.industry_group_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "industry-class":
 			return r.db.WithContext(ctx).Table("job_post").
@@ -134,14 +142,14 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 				Joins("JOIN meta_data ON meta_data.job_post_id = job_post.id").
 				Joins("JOIN industry_subclass ON industry_subclass.id = meta_data.industry_subclass_id").
 				Where("industry_subclass.industry_class_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		case "industry-subclass":
 			return r.db.WithContext(ctx).Table("job_post").
 				Select("job_post.id").
 				Joins("JOIN meta_data ON meta_data.job_post_id = job_post.id").
 				Where("meta_data.industry_subclass_id = ?", id).
-				Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive), nil
+				Where(metaWhere, metaArgs...), nil
 
 		default:
 			return nil, fmt.Errorf("invalid level '%s' for standard 'industry'", level)
@@ -158,13 +166,13 @@ func (r *Store) buildJobPostIDsForLevel(ctx context.Context, standard, level str
 // subquery, grouped by (id, displayColumn), summed by vacancy count.
 // Province and job type don't fit this shape (geo_data/job_type have
 // extra columns or no soft-delete) and keep their own query bodies.
-func (r *Store) breakdownByLevel(ctx context.Context, jobPostIDs *gorm.DB, table, displayColumn, fkColumn string, fromDate, toDate time.Time, dest any) error {
-	toDateExclusive := exclusiveUpperBound(toDate)
+func (r *Store) breakdownByLevel(ctx context.Context, jobPostIDs *gorm.DB, table, displayColumn, fkColumn string, f models.AnalyticsFilter, dest any) error {
+	toDateExclusive := exclusiveUpperBound(f.To)
 
 	return r.db.WithContext(ctx).Table(table).
 		Select(fmt.Sprintf("%s.id, %s.%s, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count", table, table, displayColumn)).
 		Where(table+".created_at < ?", toDateExclusive).
-		Where(table+".deleted_at IS NULL OR "+table+".deleted_at >= ?", fromDate).
+		Where(table+".deleted_at IS NULL OR "+table+".deleted_at >= ?", f.From).
 		Joins(
 			fmt.Sprintf("LEFT JOIN meta_data ON meta_data.%s = %s.id AND meta_data.job_post_id IN (?)", fkColumn, table),
 			jobPostIDs,
@@ -177,8 +185,8 @@ func (r *Store) breakdownByLevel(ctx context.Context, jobPostIDs *gorm.DB, table
 
 // This function returns the top hiring employers (by summed vacancy count) for jobs
 // under the given occupation hierarchy level and id, filtered by date range.
-func (r *Store) GetHiringEmployersByOccupationLevel(ctx context.Context, level string, id uint, fromDate, toDate time.Time, limit int) ([]models.EmployerDemand, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, "occupation", level, id, fromDate, toDate)
+func (r *Store) GetHiringEmployersByOccupationLevel(ctx context.Context, level string, id uint, f models.AnalyticsFilter, limit int) ([]models.EmployerDemand, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, "occupation", level, id, f)
 	if err != nil {
 		return nil, err
 	}
@@ -202,8 +210,8 @@ func (r *Store) GetHiringEmployersByOccupationLevel(ctx context.Context, level s
 
 // This function returns all skills (paginated, by summed vacancy count) for jobs
 // under the given occupation hierarchy level and id, filtered by date range.
-func (r *Store) GetAllSkillsByOccupationLevel(ctx context.Context, level string, id uint, fromDate, toDate time.Time, limit, offset int) ([]models.SkillDemand, int64, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, "occupation", level, id, fromDate, toDate)
+func (r *Store) GetAllSkillsByOccupationLevel(ctx context.Context, level string, id uint, f models.AnalyticsFilter, limit, offset int) ([]models.SkillDemand, int64, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, "occupation", level, id, f)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -242,8 +250,8 @@ func (r *Store) GetAllSkillsByOccupationLevel(ctx context.Context, level string,
 
 // This function returns job type breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetJobTypeByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.JobTypeJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetJobTypeByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.JobTypeJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
@@ -268,8 +276,8 @@ func (r *Store) GetJobTypeByLevel(ctx context.Context, standard, level string, i
 
 // This function returns remote vs on-site job counts for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetRemoteOnSiteHybridByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) (models.RemoteOnSiteHybridCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetRemoteOnSiteHybridByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) (models.RemoteOnSiteHybridCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return models.RemoteOnSiteHybridCount{}, err
 	}
@@ -307,14 +315,14 @@ func (r *Store) GetRemoteOnSiteHybridByLevel(ctx context.Context, standard, leve
 
 // This function returns vocational education breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetVocationalEducationByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.VocationalEducationJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetVocationalEducationByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.VocationalEducationJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.VocationalEducationJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "vocational_education", "level", "vocational_education_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "vocational_education", "level", "vocational_education_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query vocational education breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -323,14 +331,14 @@ func (r *Store) GetVocationalEducationByLevel(ctx context.Context, standard, lev
 
 // This function returns gender breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetGenderByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.GenderJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetGenderByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.GenderJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.GenderJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "gender", "gender_type", "gender_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "gender", "gender_type", "gender_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query gender breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -339,14 +347,14 @@ func (r *Store) GetGenderByLevel(ctx context.Context, standard, level string, id
 
 // This function returns formality breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetFormalityByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.FormalityJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetFormalityByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.FormalityJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.FormalityJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "formality", "formality_type", "formality_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "formality", "formality_type", "formality_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query formality breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -355,14 +363,14 @@ func (r *Store) GetFormalityByLevel(ctx context.Context, standard, level string,
 
 // This function returns education level breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetEducationLevelByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.EducationLevelJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetEducationLevelByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.EducationLevelJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.EducationLevelJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "education_level", "level", "education_level_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "education_level", "level", "education_level_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query education level breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -371,8 +379,8 @@ func (r *Store) GetEducationLevelByLevel(ctx context.Context, standard, level st
 
 // This function returns province breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetProvinceByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.ProvinceJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetProvinceByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.ProvinceJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
@@ -399,14 +407,14 @@ func (r *Store) GetProvinceByLevel(ctx context.Context, standard, level string, 
 
 // This function returns experience-level breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetExperienceByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.ExperienceJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetExperienceByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.ExperienceJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.ExperienceJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "experience", "name", "experience_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "experience", "name", "experience_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query experience breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -415,14 +423,14 @@ func (r *Store) GetExperienceByLevel(ctx context.Context, standard, level string
 
 // This function returns employment sector breakdown (with job counts) for the given
 // occupation/industry hierarchy level and id, filtered by date range.
-func (r *Store) GetEmploymentSectorByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.EmploymentSectorJobCount, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetEmploymentSectorByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.EmploymentSectorJobCount, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return nil, err
 	}
 
 	var results []models.EmploymentSectorJobCount
-	if err := r.breakdownByLevel(ctx, jobPostIDs, "employment_sector", "sector", "employment_sector_id", fromDate, toDate, &results); err != nil {
+	if err := r.breakdownByLevel(ctx, jobPostIDs, "employment_sector", "sector", "employment_sector_id", f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query employment sector breakdown for %s/%s/%d: %w", standard, level, id, err)
 	}
 
@@ -431,8 +439,9 @@ func (r *Store) GetEmploymentSectorByLevel(ctx context.Context, standard, level 
 
 // This function returns the immediate child-level entities under a given occupation/industry
 // hierarchy level and id, each with its aggregated job count for the given date range.
-func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) ([]models.LevelChildJobCount, string, error) {
-	exists, err := r.levelRowExists(ctx, level, id, fromDate, toDate)
+func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) ([]models.LevelChildJobCount, string, error) {
+	metaWhere, metaArgs := metaDataConditions(f)
+	exists, err := r.levelRowExists(ctx, level, id, f)
 	if err != nil {
 		return nil, "", fmt.Errorf("checking %s %d exists: %w", level, id, err)
 	}
@@ -444,7 +453,7 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 	var childLevel, childTable string
 	var query *gorm.DB
 
-	toDateExclusive := exclusiveUpperBound(toDate)
+	toDateExclusive := exclusiveUpperBound(f.To)
 
 	if standard == "occupation" {
 		switch level {
@@ -454,11 +463,11 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("sub_major_group").
 				Select("sub_major_group.id, sub_major_group.name, sub_major_group.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("sub_major_group.created_at < ?", toDateExclusive).
-				Where("sub_major_group.deleted_at IS NULL OR sub_major_group.deleted_at >= ?", fromDate).
+				Where("sub_major_group.deleted_at IS NULL OR sub_major_group.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN minor_group ON minor_group.sub_major_group_id = sub_major_group.id").
 				Joins("LEFT JOIN unit_group ON unit_group.minor_group_id = minor_group.id").
 				Joins("LEFT JOIN occupation_group ON occupation_group.unit_group_id = unit_group.id").
-				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("sub_major_group.major_group_id = ?", id).
 				Group("sub_major_group.id, sub_major_group.name, sub_major_group.code")
@@ -469,10 +478,10 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("minor_group").
 				Select("minor_group.id, minor_group.name, minor_group.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("minor_group.created_at < ?", toDateExclusive).
-				Where("minor_group.deleted_at IS NULL OR minor_group.deleted_at >= ?", fromDate).
+				Where("minor_group.deleted_at IS NULL OR minor_group.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN unit_group ON unit_group.minor_group_id = minor_group.id").
 				Joins("LEFT JOIN occupation_group ON occupation_group.unit_group_id = unit_group.id").
-				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("minor_group.sub_major_group_id = ?", id).
 				Group("minor_group.id, minor_group.name, minor_group.code")
@@ -483,9 +492,9 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("unit_group").
 				Select("unit_group.id, unit_group.name, unit_group.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("unit_group.created_at < ?", toDateExclusive).
-				Where("unit_group.deleted_at IS NULL OR unit_group.deleted_at >= ?", fromDate).
+				Where("unit_group.deleted_at IS NULL OR unit_group.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN occupation_group ON occupation_group.unit_group_id = unit_group.id").
-				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("unit_group.minor_group_id = ?", id).
 				Group("unit_group.id, unit_group.name, unit_group.code")
@@ -496,8 +505,8 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("occupation_group").
 				Select("occupation_group.id, occupation_group.name, occupation_group.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("occupation_group.created_at < ?", toDateExclusive).
-				Where("occupation_group.deleted_at IS NULL OR occupation_group.deleted_at >= ?", fromDate).
-				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Where("occupation_group.deleted_at IS NULL OR occupation_group.deleted_at >= ?", f.From).
+				Joins("LEFT JOIN meta_data ON meta_data.occupation_group_id = occupation_group.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("occupation_group.unit_group_id = ?", id).
 				Group("occupation_group.id, occupation_group.name, occupation_group.code")
@@ -516,11 +525,11 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("industry_division").
 				Select("industry_division.id, industry_division.name, industry_division.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("industry_division.created_at < ?", toDateExclusive).
-				Where("industry_division.deleted_at IS NULL OR industry_division.deleted_at >= ?", fromDate).
+				Where("industry_division.deleted_at IS NULL OR industry_division.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN industry_group ON industry_group.industry_division_id = industry_division.id").
 				Joins("LEFT JOIN industry_class ON industry_class.industry_group_id = industry_group.id").
 				Joins("LEFT JOIN industry_subclass ON industry_subclass.industry_class_id = industry_class.id").
-				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("industry_division.industry_sector_id = ?", id).
 				Group("industry_division.id, industry_division.name, industry_division.code")
@@ -531,10 +540,10 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("industry_group").
 				Select("industry_group.id, industry_group.name, industry_group.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("industry_group.created_at < ?", toDateExclusive).
-				Where("industry_group.deleted_at IS NULL OR industry_group.deleted_at >= ?", fromDate).
+				Where("industry_group.deleted_at IS NULL OR industry_group.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN industry_class ON industry_class.industry_group_id = industry_group.id").
 				Joins("LEFT JOIN industry_subclass ON industry_subclass.industry_class_id = industry_class.id").
-				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("industry_group.industry_division_id = ?", id).
 				Group("industry_group.id, industry_group.name, industry_group.code")
@@ -545,9 +554,9 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("industry_class").
 				Select("industry_class.id, industry_class.name, industry_class.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("industry_class.created_at < ?", toDateExclusive).
-				Where("industry_class.deleted_at IS NULL OR industry_class.deleted_at >= ?", fromDate).
+				Where("industry_class.deleted_at IS NULL OR industry_class.deleted_at >= ?", f.From).
 				Joins("LEFT JOIN industry_subclass ON industry_subclass.industry_class_id = industry_class.id").
-				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("industry_class.industry_group_id = ?", id).
 				Group("industry_class.id, industry_class.name, industry_class.code")
@@ -558,8 +567,8 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 			query = r.db.WithContext(ctx).Table("industry_subclass").
 				Select("industry_subclass.id, industry_subclass.name, industry_subclass.code, COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count").
 				Where("industry_subclass.created_at < ?", toDateExclusive).
-				Where("industry_subclass.deleted_at IS NULL OR industry_subclass.deleted_at >= ?", fromDate).
-				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+				Where("industry_subclass.deleted_at IS NULL OR industry_subclass.deleted_at >= ?", f.From).
+				Joins("LEFT JOIN meta_data ON meta_data.industry_subclass_id = industry_subclass.id AND "+metaWhere, metaArgs...).
 				Joins("LEFT JOIN job_post ON job_post.id = meta_data.job_post_id").
 				Where("industry_subclass.industry_class_id = ?", id).
 				Group("industry_subclass.id, industry_subclass.name, industry_subclass.code")
@@ -584,8 +593,8 @@ func (r *Store) GetLevelChildren(ctx context.Context, standard, level string, id
 
 // This function returns the total job count for a given occupation/industry hierarchy level and id,
 // filtered by date range. standard is "occupation" or "industry"; level depends on the standard.
-func (r *Store) GetTotalJobCountByLevel(ctx context.Context, standard, level string, id uint, fromDate, toDate time.Time) (int64, error) {
-	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, fromDate, toDate)
+func (r *Store) GetTotalJobCountByLevel(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) (int64, error) {
+	jobPostIDs, err := r.buildJobPostIDsForLevel(ctx, standard, level, id, f)
 	if err != nil {
 		return 0, err
 	}
@@ -622,21 +631,22 @@ type hierarchyChain struct {
 // is joined up the taxonomy to the root. Joining the whole taxonomy down to
 // meta_data before grouping made Postgres probe meta_data per leaf node and
 // was several times slower.
-func (r *Store) jobCountByRoot(ctx context.Context, h hierarchyChain, fromDate, toDate time.Time, dest any) error {
-	toDateExclusive := exclusiveUpperBound(toDate)
+func (r *Store) jobCountByRoot(ctx context.Context, h hierarchyChain, f models.AnalyticsFilter, dest any) error {
+	metaWhere, metaArgs := metaDataConditions(f)
+	toDateExclusive := exclusiveUpperBound(f.To)
 	db := r.db.WithContext(ctx)
 
 	leafCounts := db.Table("meta_data").
 		Select(fmt.Sprintf("meta_data.%s AS leaf_id, SUM(job_post.no_of_vacancies) AS vacancies", h.leafFKColumn)).
 		Joins("JOIN job_post ON job_post.id = meta_data.job_post_id").
-		Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+		Where(metaWhere, metaArgs...).
 		Where(fmt.Sprintf("meta_data.%s IS NOT NULL", h.leafFKColumn)).
 		Group("meta_data." + h.leafFKColumn)
 
 	query := db.Table(h.rootTable).
 		Select(fmt.Sprintf("%s.id, %s.name, COALESCE(SUM(leaf_counts.vacancies), 0) AS open_job_count", h.rootTable, h.rootTable)).
 		Where(h.rootTable+".created_at < ?", toDateExclusive).
-		Where(h.rootTable+".deleted_at IS NULL OR "+h.rootTable+".deleted_at >= ?", fromDate)
+		Where(h.rootTable+".deleted_at IS NULL OR "+h.rootTable+".deleted_at >= ?", f.From)
 
 	for _, j := range h.joins {
 		query = query.Joins(j)
@@ -652,7 +662,7 @@ func (r *Store) jobCountByRoot(ctx context.Context, h hierarchyChain, fromDate, 
 // GetJobCountByStandardDateRange returns vacancy counts grouped by the root
 // level of the given hierarchy ("occupation" -> major_group, "industry" ->
 // industry_sector), for jobs posted within the given date range.
-func (r *Store) GetJobCountByStandardDateRange(ctx context.Context, standard string, fromDate, toDate time.Time) ([]models.RootJobCount, error) {
+func (r *Store) GetJobCountByStandardDateRange(ctx context.Context, standard string, f models.AnalyticsFilter) ([]models.RootJobCount, error) {
 	var h hierarchyChain
 	switch standard {
 	case "occupation":
@@ -684,7 +694,7 @@ func (r *Store) GetJobCountByStandardDateRange(ctx context.Context, standard str
 	}
 
 	var results []models.RootJobCount
-	if err := r.jobCountByRoot(ctx, h, fromDate, toDate, &results); err != nil {
+	if err := r.jobCountByRoot(ctx, h, f, &results); err != nil {
 		return nil, fmt.Errorf("failed to query %s job count by date range: %w", standard, err)
 	}
 
@@ -692,14 +702,13 @@ func (r *Store) GetJobCountByStandardDateRange(ctx context.Context, standard str
 }
 
 // This function returns the total sum of no_of_vacancies for jobs posted within the given date range
-func (r *Store) GetTotalVacancyCount(ctx context.Context, fromDate, toDate time.Time) (int64, error) {
+func (r *Store) GetTotalVacancyCount(ctx context.Context, f models.AnalyticsFilter) (int64, error) {
+	metaWhere, metaArgs := metaDataConditions(f)
 	var total int64
-	toDateExclusive := exclusiveUpperBound(toDate)
-
 	err := r.db.WithContext(ctx).Table("job_post").
 		Select("COALESCE(SUM(job_post.no_of_vacancies), 0)").
 		Joins("JOIN meta_data ON meta_data.job_post_id = job_post.id").
-		Where("meta_data.posted_at >= ? AND meta_data.posted_at < ? AND "+localJobMarketSQL, fromDate, toDateExclusive).
+		Where(metaWhere, metaArgs...).
 		Scan(&total).Error
 
 	if err != nil {
@@ -710,19 +719,25 @@ func (r *Store) GetTotalVacancyCount(ctx context.Context, fromDate, toDate time.
 }
 
 // This function returns all-time dashboard card numbers: the number of sources,
-// the total vacancy count across every job post (no date range), and the
-// number of industry sectors.
-func (r *Store) GetDashboardCardData(ctx context.Context) (models.DashboardCardData, error) {
+// the total vacancy count across every job post (no date range) of the given
+// job market, or of both when jobMarket is nil, and the number of industry
+// sectors.
+func (r *Store) GetDashboardCardData(ctx context.Context, jobMarket *models.JobMarket) (models.DashboardCardData, error) {
 	var data models.DashboardCardData
+
+	marketWhere, args := "TRUE", []any{}
+	if jobMarket != nil {
+		marketWhere, args = "meta_data.job_market = ?", append(args, string(*jobMarket))
+	}
 
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT (SELECT COUNT(*) FROM source) AS source_count,
 		       (SELECT COALESCE(SUM(job_post.no_of_vacancies), 0)
 		        FROM job_post
 		        JOIN meta_data ON meta_data.job_post_id = job_post.id
-		        WHERE meta_data.job_market = 'local') AS all_time_vacancy_count,
+		        WHERE `+marketWhere+`) AS all_time_vacancy_count,
 		       (SELECT COUNT(*) FROM industry_sector) AS industry_count
-	`).Scan(&data).Error
+	`, args...).Scan(&data).Error
 	if err != nil {
 		return models.DashboardCardData{}, fmt.Errorf("failed to query dashboard card data: %w", err)
 	}
@@ -732,23 +747,24 @@ func (r *Store) GetDashboardCardData(ctx context.Context) (models.DashboardCardD
 
 // Get vacancy trend for a selected date range
 // This function returns job counts grouped day by day within the given date range
-func (r *Store) GetVacancyTrendDaily(ctx context.Context, fromDate, toDate time.Time) ([]models.VacancyTrendPoint, error) {
+func (r *Store) GetVacancyTrendDaily(ctx context.Context, f models.AnalyticsFilter) ([]models.VacancyTrendPoint, error) {
 	var rows []struct {
 		PeriodStart  time.Time
 		OpenJobCount int64
 	}
+
+	marketJoin, marketArgs := trendMarketCondition(f.JobMarket)
 
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT day_series.day AS period_start,
 		       COALESCE(SUM(job_post.no_of_vacancies), 0) AS open_job_count
 		FROM generate_series(?::date, ?::date, '1 day'::interval) AS day_series(day)
 		LEFT JOIN meta_data ON meta_data.posted_at >= day_series.day
-		                    AND meta_data.posted_at < day_series.day + interval '1 day'
-		                    AND meta_data.job_market = 'local'
+		                    AND meta_data.posted_at < day_series.day + interval '1 day'`+marketJoin+`
 		LEFT JOIN job_post ON job_post.id = meta_data.job_post_id
 		GROUP BY day_series.day
 		ORDER BY day_series.day ASC
-	`, fromDate, toDate).Scan(&rows).Error
+	`, append([]any{f.From, f.To}, marketArgs...)...).Scan(&rows).Error
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to query daily vacancy trend: %w", err)
@@ -766,13 +782,14 @@ func (r *Store) GetVacancyTrendDaily(ctx context.Context, fromDate, toDate time.
 }
 
 // This function returns job counts grouped month by month within the given date range
-func (r *Store) GetVacancyTrendMonthly(ctx context.Context, fromDate, toDate time.Time) ([]models.VacancyTrendPoint, error) {
+func (r *Store) GetVacancyTrendMonthly(ctx context.Context, f models.AnalyticsFilter) ([]models.VacancyTrendPoint, error) {
 	var rows []struct {
 		PeriodStart  time.Time
 		OpenJobCount int64
 	}
 
-	toDateExclusive := exclusiveUpperBound(toDate)
+	toDateExclusive := exclusiveUpperBound(f.To)
+	marketJoin, marketArgs := trendMarketCondition(f.JobMarket)
 
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT month_series.month AS period_start,
@@ -785,12 +802,11 @@ func (r *Store) GetVacancyTrendMonthly(ctx context.Context, fromDate, toDate tim
 		LEFT JOIN meta_data ON meta_data.posted_at >= month_series.month
 		                    AND meta_data.posted_at < month_series.month + interval '1 month'
 		                    AND meta_data.posted_at >= ?
-		                    AND meta_data.posted_at < ?
-		                    AND meta_data.job_market = 'local'
+		                    AND meta_data.posted_at < ?`+marketJoin+`
 		LEFT JOIN job_post ON job_post.id = meta_data.job_post_id
 		GROUP BY month_series.month
 		ORDER BY month_series.month ASC
-	`, fromDate, toDate, fromDate, toDateExclusive).Scan(&rows).Error
+	`, append([]any{f.From, f.To, f.From, toDateExclusive}, marketArgs...)...).Scan(&rows).Error
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to query monthly vacancy trend: %w", err)
@@ -814,23 +830,33 @@ func (r *Store) GetVacancyTrendMonthly(ctx context.Context, fromDate, toDate tim
 	lastBucketStart := rows[n-1].PeriodStart
 	lastBucketNaturalEnd := lastBucketStart.AddDate(0, 1, 0).AddDate(0, 0, -1)
 
-	firstIsPartial := fromDate.After(firstBucketStart)
-	lastIsPartial := toDate.Before(lastBucketNaturalEnd)
+	firstIsPartial := f.From.After(firstBucketStart)
+	lastIsPartial := f.To.Before(lastBucketNaturalEnd)
 
 	switch {
 	case n == 1 && firstIsPartial && lastIsPartial:
-		results[0].Label = fmt.Sprintf("%s - %s", fromDate.Format("Jan 2"), toDate.Format("Jan 2, 2006"))
+		results[0].Label = fmt.Sprintf("%s - %s", f.From.Format("Jan 2"), f.To.Format("Jan 2, 2006"))
 
 	default:
 		if firstIsPartial {
-			results[0].Label = fmt.Sprintf("%s - %s", fromDate.Format("Jan 2"), firstBucketNaturalEnd.Format("Jan 2, 2006"))
+			results[0].Label = fmt.Sprintf("%s - %s", f.From.Format("Jan 2"), firstBucketNaturalEnd.Format("Jan 2, 2006"))
 		}
 		if lastIsPartial {
-			results[n-1].Label = fmt.Sprintf("%s - %s", lastBucketStart.Format("Jan 2"), toDate.Format("Jan 2, 2006"))
+			results[n-1].Label = fmt.Sprintf("%s - %s", lastBucketStart.Format("Jan 2"), f.To.Format("Jan 2, 2006"))
 		}
 	}
 
 	return results, nil
+}
+
+// trendMarketCondition returns the extra ON-clause condition, and its
+// argument, that limits a trend query to one job market; both are empty when
+// the filter counts every market.
+func trendMarketCondition(jobMarket *models.JobMarket) (string, []any) {
+	if jobMarket == nil {
+		return "", nil
+	}
+	return "\n\t\t                    AND meta_data.job_market = ?", []any{string(*jobMarket)}
 }
 
 func formatDayLabel(t time.Time) string {

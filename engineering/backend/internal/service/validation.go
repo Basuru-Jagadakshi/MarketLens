@@ -55,6 +55,20 @@ func ParseDateRange(fromStr, toStr string) (time.Time, time.Time, error) {
 	return from, to, nil
 }
 
+// ParseJobMarket turns the job-market query value into an analytics filter
+// restriction: "local" or "foreign" select one market; "" and "all" select
+// both, which the filter spells as nil. The HTTP handlers and the MCP tools
+// share it; each decides what an empty value means before calling.
+func ParseJobMarket(raw string) (*models.JobMarket, error) {
+	switch m := models.JobMarket(strings.ToLower(strings.TrimSpace(raw))); m {
+	case "", "all":
+		return nil, nil
+	case models.JobMarketLocal, models.JobMarketForeign:
+		return &m, nil
+	}
+	return nil, ValidationErrorf("invalid job-market %q, expected local, foreign or all", raw)
+}
+
 // validateParentExists turns a parent lookup's "not found" into a
 // validation error naming the offending field; any other error (a real DB
 // problem) passes through unchanged so it surfaces as a 500, not a

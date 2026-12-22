@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ENV } from "@/config/env";
 import { isValidDateRange } from "@/lib/date-range";
 import { fetchJson } from "@/lib/fetch-json";
+import { JOB_MARKET, JOB_MARKET_PARAM } from "@/lib/job-market";
 import type { AnalysisResponse } from "@/types/analysis";
 
 const BASE = ENV.NEXT_PUBLIC_API_BASE_URL;
@@ -16,6 +17,11 @@ interface HierarchyRequest {
 
 function dateQuery(fromDate: string, toDate: string): string {
   return new URLSearchParams({ "from-date": fromDate, "to-date": toDate }).toString();
+}
+
+// The analysis endpoint counts jobs, so it also says which job market to count.
+function analysisQuery(fromDate: string, toDate: string): string {
+  return `${dateQuery(fromDate, toDate)}&${new URLSearchParams({ [JOB_MARKET_PARAM]: JOB_MARKET }).toString()}`;
 }
 
 /** The top level of a hierarchy: no parent. */
@@ -58,7 +64,7 @@ export function hierarchyAnalysisRequest(
 ): HierarchyRequest {
   return {
     queryKey: ["analysis", standard, level, id, fromDate, toDate],
-    url: `${BASE}/analysis/${standard}/${level}/${id}?${dateQuery(fromDate, toDate)}`,
+    url: `${BASE}/analysis/${standard}/${level}/${id}?${analysisQuery(fromDate, toDate)}`,
     enabled: level !== null && id !== null && isValidDateRange(fromDate, toDate),
   };
 }

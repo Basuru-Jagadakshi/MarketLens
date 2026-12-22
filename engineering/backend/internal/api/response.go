@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"marketlens-go-backend/internal/models"
 	"marketlens-go-backend/internal/repositories"
 	"marketlens-go-backend/internal/service"
 
@@ -64,6 +65,41 @@ func parseDateRangeQuery(c *gin.Context) (dateRange, bool) {
 	}
 
 	return dateRange{FromStr: fromDateStr, ToStr: toDateStr, From: from, To: to}, true
+}
+
+// analyticsQuery is what every analytics endpoint reads from its query string:
+// the date range, echoed back in the response, and the filter built from it
+// and the optional job-market param.
+type analyticsQuery struct {
+	dateRange
+	Filter models.AnalyticsFilter
+}
+
+// parseAnalyticsQuery is parseDateRangeQuery plus the optional "job-market"
+// param (local, foreign or all). Leaving it out counts both markets; the
+// caller decides what to show. It writes the 400 itself, so ok is false iff
+// a response was already written.
+func parseAnalyticsQuery(c *gin.Context) (analyticsQuery, bool) {
+	dr, ok := parseDateRangeQuery(c)
+	if !ok {
+		return analyticsQuery{}, false
+	}
+	market, ok := parseJobMarketQuery(c)
+	if !ok {
+		return analyticsQuery{}, false
+	}
+	return analyticsQuery{dateRange: dr, Filter: models.AnalyticsFilter{From: dr.From, To: dr.To, JobMarket: market}}, true
+}
+
+// parseJobMarketQuery reads the optional "job-market" query param, writing
+// the 400 itself on an unknown value.
+func parseJobMarketQuery(c *gin.Context) (*models.JobMarket, bool) {
+	market, err := service.ParseJobMarket(c.Query("job-market"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return nil, false
+	}
+	return market, true
 }
 
 // parseOptionalDateRangeQuery is parseDateRangeQuery, but treats both

@@ -2,10 +2,10 @@ package mcpserver
 
 import (
 	"context"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"marketlens-go-backend/internal/models"
 	"marketlens-go-backend/internal/service"
 )
 
@@ -130,22 +130,23 @@ type levelInput struct {
 	// The level names below mirror models.hierarchies (models/hierarchy.go),
 	// the single source of truth; struct tags must be static, so keep them in
 	// step when a level is added or renamed.
-	Level    string `json:"level" jsonschema:"the hierarchy level name, and it must belong to the chosen standard. For standard 'occupation': 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'. For standard 'industry': 'industry-sector', 'industry-division', 'industry-group', 'industry-class' or 'industry-subclass'"`
-	ID       uint   `json:"id" jsonschema:"the numeric id at that level"`
-	FromDate string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
-	ToDate   string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+	Level     string `json:"level" jsonschema:"the hierarchy level name, and it must belong to the chosen standard. For standard 'occupation': 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'. For standard 'industry': 'industry-sector', 'industry-division', 'industry-group', 'industry-class' or 'industry-subclass'"`
+	ID        uint   `json:"id" jsonschema:"the numeric id at that level"`
+	FromDate  string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
+	ToDate    string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+	JobMarket string `json:"job_market,omitempty" jsonschema:"which jobs to count: 'local' (work in Sri Lanka), 'foreign' (work abroad) or 'all' (both). Defaults to 'local'; use 'foreign' or 'all' only when the user asks about overseas jobs"`
 }
 
-// parseLevelInput parses the shared level/id/date fields used by every
-// generic breakdown tool. Semantic checks (standard/level validity, date
+// parseLevelInput parses the shared level/id/date/job-market fields used by
+// every generic breakdown tool. Semantic checks (standard/level validity, date
 // order) are the service layer's job, since they're business rules shared
 // with the HTTP handlers, not a parsing concern.
-func parseLevelInput(in levelInput) (uint, time.Time, time.Time, error) {
-	from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+func parseLevelInput(in levelInput) (uint, models.AnalyticsFilter, error) {
+	f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 	if err != nil {
-		return 0, time.Time{}, time.Time{}, err
+		return 0, models.AnalyticsFilter{}, err
 	}
-	return in.ID, from, to, nil
+	return in.ID, f, nil
 }
 
 // registerLevelBreakdownTool registers one of the ten generic
@@ -154,15 +155,15 @@ func parseLevelInput(in levelInput) (uint, time.Time, time.Time, error) {
 func registerLevelBreakdownTool[T any](
 	server *mcp.Server,
 	name, description string,
-	fn func(ctx context.Context, standard, level string, id uint, from, to time.Time) (T, error),
+	fn func(ctx context.Context, standard, level string, id uint, f models.AnalyticsFilter) (T, error),
 ) {
 	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in levelInput) (*mcp.CallToolResult, any, error) {
-			id, from, to, err := parseLevelInput(in)
+			id, f, err := parseLevelInput(in)
 			if err != nil {
 				return nil, nil, err
 			}
-			out, err := fn(ctx, in.Standard, in.Level, id, from, to)
+			out, err := fn(ctx, in.Standard, in.Level, id, f)
 			if err != nil {
 				return nil, nil, toolError(name, err)
 			}
@@ -180,11 +181,11 @@ func registerChildrenTool(server *mcp.Server, svcs *service.Services) {
 			"level and id, each with its aggregated job count for a date range. Fails for leaf levels " +
 			"('occupation-group', 'industry-subclass'), which have no children.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in levelInput) (*mcp.CallToolResult, any, error) {
-		id, from, to, err := parseLevelInput(in)
+		id, f, err := parseLevelInput(in)
 		if err != nil {
 			return nil, nil, err
 		}
-		items, childLevel, err := svcs.Analytics.GetLevelChildren(ctx, in.Standard, in.Level, id, from, to)
+		items, childLevel, err := svcs.Analytics.GetLevelChildren(ctx, in.Standard, in.Level, id, f)
 		if err != nil {
 			return nil, nil, toolError("get_hierarchy_children", err)
 		}

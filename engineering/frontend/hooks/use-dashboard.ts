@@ -6,16 +6,18 @@ import {
 } from "@/types/dashboard";
 import { isValidDateRange } from "@/lib/date-range";
 import { fetchJson } from "@/lib/fetch-json";
+import { JOB_MARKET, JOB_MARKET_PARAM } from "@/lib/job-market";
 
 const BASE = ENV.NEXT_PUBLIC_API_BASE_URL;
 
 async function fetchDashboardOverview(fromDate: string, toDate: string, signal?: AbortSignal): Promise<DashboardOverview> {
-  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate });
+  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate, [JOB_MARKET_PARAM]: JOB_MARKET });
   return fetchJson<DashboardOverview>(`${BASE}/dashboard/overview?${params.toString()}`, { signal, errorMessage: "Failed to fetch dashboard overview" });
 }
 
 async function fetchDashboardCardData(signal?: AbortSignal): Promise<DashboardCardData> {
-  return fetchJson<DashboardCardData>(`${BASE}/dashboard/card-data`, { signal, errorMessage: "Failed to fetch dashboard card data" });
+  const params = new URLSearchParams({ [JOB_MARKET_PARAM]: JOB_MARKET });
+  return fetchJson<DashboardCardData>(`${BASE}/dashboard/card-data?${params.toString()}`, { signal, errorMessage: "Failed to fetch dashboard card data" });
 }
 
 export function useDashboardCardData() {

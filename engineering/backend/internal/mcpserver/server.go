@@ -17,6 +17,7 @@ import (
 	"marketlens-go-backend/internal/auth"
 	"marketlens-go-backend/internal/httpserver"
 	"marketlens-go-backend/internal/ingestion"
+	"marketlens-go-backend/internal/models"
 	"marketlens-go-backend/internal/service"
 )
 
@@ -356,8 +357,27 @@ func registerIDTool[T any](server *mcp.Server, name, description string, fn func
 
 // dateRangeInput is used for tools scoped to a from/to date window.
 type dateRangeInput struct {
-	FromDate string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
-	ToDate   string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+	FromDate  string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
+	ToDate    string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+	JobMarket string `json:"job_market,omitempty" jsonschema:"which jobs to count: 'local' (work in Sri Lanka), 'foreign' (work abroad) or 'all' (both). Defaults to 'local'; use 'foreign' or 'all' only when the user asks about overseas jobs"`
+}
+
+// analyticsFilter builds the analytics filter from a tool's date range and
+// optional job_market. The tools answer for the Sri Lankan market unless the
+// caller asks for foreign or all jobs, so an empty job_market means local.
+func analyticsFilter(fromDate, toDate, jobMarket string) (models.AnalyticsFilter, error) {
+	from, to, err := service.ParseDateRange(fromDate, toDate)
+	if err != nil {
+		return models.AnalyticsFilter{}, err
+	}
+	if strings.TrimSpace(jobMarket) == "" {
+		jobMarket = string(models.JobMarketLocal)
+	}
+	market, err := service.ParseJobMarket(jobMarket)
+	if err != nil {
+		return models.AnalyticsFilter{}, err
+	}
+	return models.AnalyticsFilter{From: from, To: to, JobMarket: market}, nil
 }
 
 // plainGetAll adapts a CRUDService's unified GetAll (limit/offset/date-range

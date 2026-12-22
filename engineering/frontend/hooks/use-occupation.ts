@@ -10,6 +10,7 @@ import {
 } from "@/types/occupation";
 import { isValidDateRange } from "@/lib/date-range";
 import { fetchJson } from "@/lib/fetch-json";
+import { JOB_MARKET, JOB_MARKET_PARAM } from "@/lib/job-market";
 import { OCCUPATION_QUERY_KEYS } from "@/lib/kpi-config";
 import { useHierarchyRoot, useHierarchyChildren } from "@/hooks/use-hierarchy-queries";
 
@@ -26,7 +27,7 @@ async function fetchOccupationSkills(
   offset: number,
   signal?: AbortSignal,
 ): Promise<OccupationSkillsResponse> {
-  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate, limit: String(limit), offset: String(offset) });
+  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate, [JOB_MARKET_PARAM]: JOB_MARKET, limit: String(limit), offset: String(offset) });
   return fetchJson<OccupationSkillsResponse>(`${BASE}/occupation/skills/${level}/${id}?${params.toString()}`, { signal, errorMessage: "Failed to fetch occupation skills" });
 }
 

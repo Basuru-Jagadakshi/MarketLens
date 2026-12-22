@@ -48,7 +48,7 @@ describe("hierarchyChildrenRequest", () => {
 describe("hierarchyAnalysisRequest", () => {
   it("puts the standard, level and id in the URL and query key", () => {
     const req = hierarchyAnalysisRequest("occupation", "minor-group", 12, FROM, TO);
-    expect(req.url).toBe(`/api/v1/analysis/occupation/minor-group/12?${DATES}`);
+    expect(req.url).toBe(`/api/v1/analysis/occupation/minor-group/12?${DATES}&job-market=local`);
     expect(req.queryKey).toEqual(["analysis", "occupation", "minor-group", 12, FROM, TO]);
   });
 
