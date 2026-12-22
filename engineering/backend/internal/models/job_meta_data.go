@@ -7,7 +7,6 @@ import (
 )
 
 // JobMarket says where a job's work is performed: inside Sri Lanka or abroad.
-// The dashboard only counts JobMarketLocal jobs.
 type JobMarket string
 
 const (
