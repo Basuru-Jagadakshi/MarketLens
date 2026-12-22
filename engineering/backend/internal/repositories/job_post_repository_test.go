@@ -727,6 +727,8 @@ func TestStore_SaveOneJob_Country(t *testing.T) {
 		{"a known code is linked to its country", &models.Country{Code: "LK"}, "Sri Lanka"},
 		{"another known code is linked to its own country", &models.Country{Code: "AE"}, "United Arab Emirates"},
 		{"a third known code is linked to its own country", &models.Country{Code: "GB"}, "United Kingdom"},
+		{"a lower-case code is saved with no country", &models.Country{Code: "lk"}, ""},
+		{"a mixed-case code is saved with no country", &models.Country{Code: "Ae"}, ""},
 		{"an unknown code is saved with no country", &models.Country{Code: "QQ"}, ""},
 		{"an empty code is saved with no country", &models.Country{Code: ""}, ""},
 		{"no country is saved with no country", nil, ""},
