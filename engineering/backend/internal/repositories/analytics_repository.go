@@ -23,7 +23,7 @@ func metaDataConditions(f models.AnalyticsFilter) (string, []any) {
 		conds = append(conds, "meta_data.job_market = ?")
 		args = append(args, string(*f.JobMarket))
 	}
-	return strings.Join(conds, " AND "), args
+	return "(" + strings.Join(conds, " AND ") + ")", args
 }
 
 // levelRowExists reports whether id existed, at some point during
