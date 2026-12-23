@@ -18,6 +18,25 @@ func validateDateRange(fromDate, toDate time.Time) error {
 	return nil
 }
 
+// validateJobMarket accepts a nil market (both markets) or one of the known
+// markets. The HTTP and MCP layers parse the raw text first; this keeps the
+// service safe for any other caller that builds a filter by hand.
+func validateJobMarket(m *models.JobMarket) error {
+	if m == nil || *m == models.JobMarketLocal || *m == models.JobMarketForeign {
+		return nil
+	}
+	return ValidationErrorf("invalid job market %q", *m)
+}
+
+// validateAnalyticsFilter runs every rule an analytics filter must satisfy:
+// a valid date range and a known job market.
+func validateAnalyticsFilter(f models.AnalyticsFilter) error {
+	if err := validateDateRange(f.From, f.To); err != nil {
+		return err
+	}
+	return validateJobMarket(f.JobMarket)
+}
+
 // requireNonEmptyField builds a Create validator for the common flat-lookup
 // shape: one required display string. get reads that field off the item
 // (e.g. func(e *models.EmploymentSector) string { return e.Sector }).
