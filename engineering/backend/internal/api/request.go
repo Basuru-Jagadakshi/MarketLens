@@ -58,11 +58,21 @@ func parseDateRangeQuery(c *gin.Context) (dateRange, bool) {
 }
 
 // analyticsQuery is what every analytics endpoint reads from its query string:
-// the date range, echoed back in the response, and the filter built from it
-// and the optional job-market param.
+// the date range and job market, echoed back in the response, and the filter
+// built from them.
 type analyticsQuery struct {
 	dateRange
-	Filter models.AnalyticsFilter
+	MarketStr string
+	Filter    models.AnalyticsFilter
+}
+
+// jobMarketLabel is how a response names the market a query counted: the
+// market itself, or "all" when the filter counts both.
+func jobMarketLabel(m *models.JobMarket) string {
+	if m == nil {
+		return "all"
+	}
+	return string(*m)
 }
 
 // parseAnalyticsQuery is parseDateRangeQuery plus the optional "job-market"
@@ -78,7 +88,11 @@ func parseAnalyticsQuery(c *gin.Context) (analyticsQuery, bool) {
 	if !ok {
 		return analyticsQuery{}, false
 	}
-	return analyticsQuery{dateRange: dr, Filter: models.AnalyticsFilter{From: dr.From, To: dr.To, JobMarket: market}}, true
+	return analyticsQuery{
+		dateRange: dr,
+		MarketStr: jobMarketLabel(market),
+		Filter:    models.AnalyticsFilter{From: dr.From, To: dr.To, JobMarket: market},
+	}, true
 }
 
 // parseJobMarketQuery reads the optional "job-market" query param, writing

@@ -13,6 +13,7 @@ type topHiringEmployersResponse struct {
 	ID        uint                    `json:"id"`
 	FromDate  string                  `json:"from_date"`
 	ToDate    string                  `json:"to_date"`
+	JobMarket string                  `json:"job_market"`
 	Count     int                     `json:"count"`
 	Employers []models.EmployerDemand `json:"employers"`
 }
@@ -45,19 +46,20 @@ func (h *Handler) GetHiringEmployersByOccupationLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, topHiringEmployersResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Employers: results})
+	c.JSON(http.StatusOK, topHiringEmployersResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Employers: results})
 }
 
 type skillsPaginatedResponse struct {
-	Level    string               `json:"level"`
-	ID       uint                 `json:"id"`
-	FromDate string               `json:"from_date"`
-	ToDate   string               `json:"to_date"`
-	Count    int                  `json:"count"`
-	Total    int64                `json:"total"`
-	Limit    int                  `json:"limit"`
-	Offset   int                  `json:"offset"`
-	Skills   []models.SkillDemand `json:"skills"`
+	Level     string               `json:"level"`
+	ID        uint                 `json:"id"`
+	FromDate  string               `json:"from_date"`
+	ToDate    string               `json:"to_date"`
+	JobMarket string               `json:"job_market"`
+	Count     int                  `json:"count"`
+	Total     int64                `json:"total"`
+	Limit     int                  `json:"limit"`
+	Offset    int                  `json:"offset"`
+	Skills    []models.SkillDemand `json:"skills"`
 }
 
 // This function returns all skills (paginated) for a given occupation hierarchy
@@ -93,17 +95,18 @@ func (h *Handler) GetAllSkillsByOccupationLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, skillsPaginatedResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Total: total, Limit: h.Analytics.SkillsPageLimit(limit), Offset: offset, Skills: results})
+	c.JSON(http.StatusOK, skillsPaginatedResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Total: total, Limit: h.Analytics.SkillsPageLimit(limit), Offset: offset, Skills: results})
 }
 
 type jobTypeByLevelResponse struct {
-	Standard string                   `json:"standard"`
-	Level    string                   `json:"level"`
-	ID       uint                     `json:"id"`
-	FromDate string                   `json:"from_date"`
-	ToDate   string                   `json:"to_date"`
-	Count    int                      `json:"count"`
-	JobTypes []models.JobTypeJobCount `json:"job_types"`
+	Standard  string                   `json:"standard"`
+	Level     string                   `json:"level"`
+	ID        uint                     `json:"id"`
+	FromDate  string                   `json:"from_date"`
+	ToDate    string                   `json:"to_date"`
+	JobMarket string                   `json:"job_market"`
+	Count     int                      `json:"count"`
+	JobTypes  []models.JobTypeJobCount `json:"job_types"`
 }
 
 // This function returns job type breakdown for a given occupation/industry
@@ -126,7 +129,7 @@ func (h *Handler) GetJobTypeByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, jobTypeByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), JobTypes: results})
+	c.JSON(http.StatusOK, jobTypeByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), JobTypes: results})
 }
 
 type remoteOnSiteHybridResponse struct {
@@ -135,6 +138,7 @@ type remoteOnSiteHybridResponse struct {
 	ID                     uint                           `json:"id"`
 	FromDate               string                         `json:"from_date"`
 	ToDate                 string                         `json:"to_date"`
+	JobMarket              string                         `json:"job_market"`
 	RemoteVsOnsiteVsHybrid models.RemoteOnSiteHybridCount `json:"remote_vs_onsite_vs_hybrid"`
 }
 
@@ -158,7 +162,7 @@ func (h *Handler) GetRemoteOnSiteHybridByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, remoteOnSiteHybridResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, RemoteVsOnsiteVsHybrid: result})
+	c.JSON(http.StatusOK, remoteOnSiteHybridResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, RemoteVsOnsiteVsHybrid: result})
 }
 
 type vocationalEducationByLevelResponse struct {
@@ -167,6 +171,7 @@ type vocationalEducationByLevelResponse struct {
 	ID                   uint                                 `json:"id"`
 	FromDate             string                               `json:"from_date"`
 	ToDate               string                               `json:"to_date"`
+	JobMarket            string                               `json:"job_market"`
 	Count                int                                  `json:"count"`
 	VocationalEducations []models.VocationalEducationJobCount `json:"vocational_educations"`
 }
@@ -191,17 +196,18 @@ func (h *Handler) GetVocationalEducationByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, vocationalEducationByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), VocationalEducations: results})
+	c.JSON(http.StatusOK, vocationalEducationByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), VocationalEducations: results})
 }
 
 type genderByLevelResponse struct {
-	Standard string                  `json:"standard"`
-	Level    string                  `json:"level"`
-	ID       uint                    `json:"id"`
-	FromDate string                  `json:"from_date"`
-	ToDate   string                  `json:"to_date"`
-	Count    int                     `json:"count"`
-	Genders  []models.GenderJobCount `json:"genders"`
+	Standard  string                  `json:"standard"`
+	Level     string                  `json:"level"`
+	ID        uint                    `json:"id"`
+	FromDate  string                  `json:"from_date"`
+	ToDate    string                  `json:"to_date"`
+	JobMarket string                  `json:"job_market"`
+	Count     int                     `json:"count"`
+	Genders   []models.GenderJobCount `json:"genders"`
 }
 
 // This function returns gender breakdown for a given occupation/industry
@@ -224,7 +230,7 @@ func (h *Handler) GetGenderByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, genderByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Genders: results})
+	c.JSON(http.StatusOK, genderByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Genders: results})
 }
 
 type formalityByLevelResponse struct {
@@ -233,6 +239,7 @@ type formalityByLevelResponse struct {
 	ID          uint                       `json:"id"`
 	FromDate    string                     `json:"from_date"`
 	ToDate      string                     `json:"to_date"`
+	JobMarket   string                     `json:"job_market"`
 	Count       int                        `json:"count"`
 	Formalities []models.FormalityJobCount `json:"formalities"`
 }
@@ -257,7 +264,7 @@ func (h *Handler) GetFormalityByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, formalityByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Formalities: results})
+	c.JSON(http.StatusOK, formalityByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Formalities: results})
 }
 
 type educationLevelByLevelResponse struct {
@@ -266,6 +273,7 @@ type educationLevelByLevelResponse struct {
 	ID              uint                            `json:"id"`
 	FromDate        string                          `json:"from_date"`
 	ToDate          string                          `json:"to_date"`
+	JobMarket       string                          `json:"job_market"`
 	Count           int                             `json:"count"`
 	EducationLevels []models.EducationLevelJobCount `json:"education_levels"`
 }
@@ -290,7 +298,7 @@ func (h *Handler) GetEducationLevelByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, educationLevelByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), EducationLevels: results})
+	c.JSON(http.StatusOK, educationLevelByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), EducationLevels: results})
 }
 
 type provinceByLevelResponse struct {
@@ -299,6 +307,7 @@ type provinceByLevelResponse struct {
 	ID        uint                      `json:"id"`
 	FromDate  string                    `json:"from_date"`
 	ToDate    string                    `json:"to_date"`
+	JobMarket string                    `json:"job_market"`
 	Count     int                       `json:"count"`
 	Provinces []models.ProvinceJobCount `json:"provinces"`
 }
@@ -323,7 +332,7 @@ func (h *Handler) GetProvinceByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, provinceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Provinces: results})
+	c.JSON(http.StatusOK, provinceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Provinces: results})
 }
 
 type experienceByLevelResponse struct {
@@ -332,6 +341,7 @@ type experienceByLevelResponse struct {
 	ID          uint                        `json:"id"`
 	FromDate    string                      `json:"from_date"`
 	ToDate      string                      `json:"to_date"`
+	JobMarket   string                      `json:"job_market"`
 	Count       int                         `json:"count"`
 	Experiences []models.ExperienceJobCount `json:"experiences"`
 }
@@ -356,7 +366,7 @@ func (h *Handler) GetExperienceByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, experienceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Experiences: results})
+	c.JSON(http.StatusOK, experienceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Experiences: results})
 }
 
 type employmentSectorByLevelResponse struct {
@@ -365,6 +375,7 @@ type employmentSectorByLevelResponse struct {
 	ID                uint                              `json:"id"`
 	FromDate          string                            `json:"from_date"`
 	ToDate            string                            `json:"to_date"`
+	JobMarket         string                            `json:"job_market"`
 	Count             int                               `json:"count"`
 	EmploymentSectors []models.EmploymentSectorJobCount `json:"employment_sectors"`
 }
@@ -389,7 +400,7 @@ func (h *Handler) GetEmploymentSectorByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, employmentSectorByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), EmploymentSectors: results})
+	c.JSON(http.StatusOK, employmentSectorByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), EmploymentSectors: results})
 }
 
 type levelChildrenResponse struct {
@@ -399,6 +410,7 @@ type levelChildrenResponse struct {
 	ChildLevel string                      `json:"child_level"`
 	FromDate   string                      `json:"from_date"`
 	ToDate     string                      `json:"to_date"`
+	JobMarket  string                      `json:"job_market"`
 	Count      int                         `json:"count"`
 	Children   []models.LevelChildJobCount `json:"children"`
 }
@@ -423,7 +435,7 @@ func (h *Handler) GetLevelChildrenHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, levelChildrenResponse{Standard: standard, Level: level, ID: id, ChildLevel: childLevel, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Children: results})
+	c.JSON(http.StatusOK, levelChildrenResponse{Standard: standard, Level: level, ID: id, ChildLevel: childLevel, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Children: results})
 }
 
 type totalJobCountByLevelResponse struct {
@@ -432,6 +444,7 @@ type totalJobCountByLevelResponse struct {
 	ID            uint   `json:"id"`
 	FromDate      string `json:"from_date"`
 	ToDate        string `json:"to_date"`
+	JobMarket     string `json:"job_market"`
 	TotalJobCount int64  `json:"total_job_count"`
 }
 
@@ -455,15 +468,16 @@ func (h *Handler) GetTotalJobCountByLevelHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, totalJobCountByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, TotalJobCount: total})
+	c.JSON(http.StatusOK, totalJobCountByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, TotalJobCount: total})
 }
 
 type jobCountByDateRangeResponse struct {
-	Standard string                `json:"standard"`
-	FromDate string                `json:"from_date"`
-	ToDate   string                `json:"to_date"`
-	Count    int                   `json:"count"`
-	Data     []models.RootJobCount `json:"data"`
+	Standard  string                `json:"standard"`
+	FromDate  string                `json:"from_date"`
+	ToDate    string                `json:"to_date"`
+	JobMarket string                `json:"job_market"`
+	Count     int                   `json:"count"`
+	Data      []models.RootJobCount `json:"data"`
 }
 
 // This function returns vacancy counts grouped by the root level of the given
@@ -482,12 +496,13 @@ func (h *Handler) GetJobCountByDateRangeHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, jobCountByDateRangeResponse{Standard: standard, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Data: results})
+	c.JSON(http.StatusOK, jobCountByDateRangeResponse{Standard: standard, FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Count: len(results), Data: results})
 }
 
 type totalVacancyCountResponse struct {
 	FromDate       string `json:"from_date"`
 	ToDate         string `json:"to_date"`
+	JobMarket      string `json:"job_market"`
 	TotalVacancies int64  `json:"total_vacancies"`
 }
 
@@ -505,10 +520,16 @@ func (h *Handler) GetTotalVacancyCountHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, totalVacancyCountResponse{
-		FromDate:       q.FromStr,
-		ToDate:         q.ToStr,
+		FromDate: q.FromStr,
+		ToDate:   q.ToStr, JobMarket: q.MarketStr,
 		TotalVacancies: total,
 	})
+}
+
+// dashboardCardDataResponse is the card numbers plus the market they count.
+type dashboardCardDataResponse struct {
+	JobMarket string `json:"job_market"`
+	models.DashboardCardData
 }
 
 // This function returns all-time dashboard card numbers (source count, total job
@@ -524,12 +545,13 @@ func (h *Handler) GetDashboardCardDataHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, data)
+	c.JSON(http.StatusOK, dashboardCardDataResponse{JobMarket: jobMarketLabel(market), DashboardCardData: data})
 }
 
 type vacancyTrendResponse struct {
 	FromDate    string                     `json:"from_date"`
 	ToDate      string                     `json:"to_date"`
+	JobMarket   string                     `json:"job_market"`
 	Granularity string                     `json:"granularity"`
 	Count       int                        `json:"count"`
 	Data        []models.VacancyTrendPoint `json:"data"`
@@ -549,5 +571,5 @@ func (h *Handler) GetVacancyTrendHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, vacancyTrendResponse{FromDate: q.FromStr, ToDate: q.ToStr, Granularity: granularity, Count: len(results), Data: results})
+	c.JSON(http.StatusOK, vacancyTrendResponse{FromDate: q.FromStr, ToDate: q.ToStr, JobMarket: q.MarketStr, Granularity: granularity, Count: len(results), Data: results})
 }

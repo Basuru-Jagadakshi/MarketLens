@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -20,14 +21,15 @@ func TestParseAnalyticsQuery(t *testing.T) {
 		query      string
 		wantStatus int
 		wantMarket *models.JobMarket
+		wantLabel  string
 	}{
-		{"no job-market counts both markets", dates, http.StatusOK, nil},
-		{"all counts both markets", dates + "&job-market=all", http.StatusOK, nil},
-		{"local", dates + "&job-market=local", http.StatusOK, &local},
-		{"foreign", dates + "&job-market=foreign", http.StatusOK, &foreign},
-		{"case is ignored", dates + "&job-market=Foreign", http.StatusOK, &foreign},
-		{"unknown job-market", dates + "&job-market=abroad", http.StatusBadRequest, nil},
-		{"missing dates", "job-market=local", http.StatusBadRequest, nil},
+		{"no job-market counts both markets", dates, http.StatusOK, nil, "all"},
+		{"all counts both markets", dates + "&job-market=all", http.StatusOK, nil, "all"},
+		{"local", dates + "&job-market=local", http.StatusOK, &local, "local"},
+		{"foreign", dates + "&job-market=foreign", http.StatusOK, &foreign, "foreign"},
+		{"case is ignored", dates + "&job-market=Foreign", http.StatusOK, &foreign, "foreign"},
+		{"unknown job-market", dates + "&job-market=abroad", http.StatusBadRequest, nil, ""},
+		{"missing dates", "job-market=local", http.StatusBadRequest, nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,6 +53,9 @@ func TestParseAnalyticsQuery(t *testing.T) {
 				t.Errorf("job market = %q, want none", *q.Filter.JobMarket)
 			case tt.wantMarket != nil && (q.Filter.JobMarket == nil || *q.Filter.JobMarket != *tt.wantMarket):
 				t.Errorf("job market = %v, want %q", q.Filter.JobMarket, *tt.wantMarket)
+			}
+			if q.MarketStr != tt.wantLabel {
+				t.Errorf("market label = %q, want %q", q.MarketStr, tt.wantLabel)
 			}
 			if q.Filter.From.Format("2006-01-02") != "2026-09-01" || q.Filter.To.Format("2006-01-02") != "2026-09-30" {
 				t.Errorf("filter dates = %v to %v", q.Filter.From, q.Filter.To)
@@ -91,5 +96,21 @@ func TestParseJobMarketQuery(t *testing.T) {
 				t.Errorf("market = %v, want %v", market, tt.wantMarket)
 			}
 		})
+	}
+}
+
+// The market label rides along in every analytics response, including the
+// dashboard card numbers, which keep their own fields at the top level.
+func TestDashboardCardDataResponse_JSON(t *testing.T) {
+	body, err := json.Marshal(dashboardCardDataResponse{
+		JobMarket:         "local",
+		DashboardCardData: models.DashboardCardData{SourceCount: 2, AllTimeVacancyCount: 30, IndustryCount: 4},
+	})
+	if err != nil {
+		t.Fatalf("Marshal() error: %v", err)
+	}
+	const want = `{"job_market":"local","source_count":2,"all_time_vacancy_count":30,"industry_count":4}`
+	if string(body) != want {
+		t.Errorf("body = %s, want %s", body, want)
 	}
 }
