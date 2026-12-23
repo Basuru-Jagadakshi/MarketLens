@@ -3,6 +3,8 @@ package ingestion
 import (
 	"fmt"
 	"strings"
+
+	"marketlens-go-backend/internal/models"
 )
 
 // Schema is the static JSON schema for LLM extraction. It never depends
@@ -38,7 +40,9 @@ var Schema = map[string]any{
 					"required": []string{"province"},
 				},
 				"country_code": map[string]any{"type": "string", "pattern": `^([A-Z]{2})?$`},
-				"job_market":   map[string]any{"type": "string", "enum": []string{"local", "foreign"}},
+				"job_market": map[string]any{"type": "string", "enum": []string{
+					string(models.JobMarketLocal), string(models.JobMarketForeign),
+				}},
 				"posted_at": map[string]any{
 					"type":    "string",
 					"pattern": `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`,

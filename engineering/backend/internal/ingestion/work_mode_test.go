@@ -101,3 +101,21 @@ func TestNormalizeCountryCode(t *testing.T) {
 		})
 	}
 }
+
+// The schema enum is built from the model constants, so a renamed or added
+// market reaches the LLM without a second edit.
+func TestSchemaJobMarketEnum(t *testing.T) {
+	metaData := Schema["properties"].(map[string]any)["meta_data"].(map[string]any)
+	jobMarket := metaData["properties"].(map[string]any)["job_market"].(map[string]any)
+	got := jobMarket["enum"].([]string)
+
+	want := []string{string(models.JobMarketLocal), string(models.JobMarketForeign)}
+	if len(got) != len(want) {
+		t.Fatalf("job_market enum = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("job_market enum = %v, want %v", got, want)
+		}
+	}
+}
