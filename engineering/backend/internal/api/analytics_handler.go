@@ -25,7 +25,7 @@ func (h *Handler) GetHiringEmployersByOccupationLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
@@ -39,13 +39,13 @@ func (h *Handler) GetHiringEmployersByOccupationLevelHandler(c *gin.Context) {
 		}
 	}
 
-	results, err := h.Analytics.GetHiringEmployersByOccupationLevel(c.Request.Context(), level, id, dr.Filter, limit)
+	results, err := h.Analytics.GetHiringEmployersByOccupationLevel(c.Request.Context(), level, id, q.Filter, limit)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve hiring employers", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, topHiringEmployersResponse{Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Employers: results})
+	c.JSON(http.StatusOK, topHiringEmployersResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Employers: results})
 }
 
 type skillsPaginatedResponse struct {
@@ -68,7 +68,7 @@ func (h *Handler) GetAllSkillsByOccupationLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
@@ -87,13 +87,13 @@ func (h *Handler) GetAllSkillsByOccupationLevelHandler(c *gin.Context) {
 		}
 	}
 
-	results, total, err := h.Analytics.GetAllSkillsByOccupationLevel(c.Request.Context(), level, id, dr.Filter, limit, offset)
+	results, total, err := h.Analytics.GetAllSkillsByOccupationLevel(c.Request.Context(), level, id, q.Filter, limit, offset)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve skills", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, skillsPaginatedResponse{Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Total: total, Limit: h.Analytics.SkillsPageLimit(limit), Offset: offset, Skills: results})
+	c.JSON(http.StatusOK, skillsPaginatedResponse{Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Total: total, Limit: h.Analytics.SkillsPageLimit(limit), Offset: offset, Skills: results})
 }
 
 type jobTypeByLevelResponse struct {
@@ -115,18 +115,18 @@ func (h *Handler) GetJobTypeByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetJobTypeByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetJobTypeByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve job type breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, jobTypeByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), JobTypes: results})
+	c.JSON(http.StatusOK, jobTypeByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), JobTypes: results})
 }
 
 type remoteOnSiteHybridResponse struct {
@@ -147,18 +147,18 @@ func (h *Handler) GetRemoteOnSiteHybridByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	result, err := h.Analytics.GetRemoteOnSiteHybridByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	result, err := h.Analytics.GetRemoteOnSiteHybridByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve remote/on-site breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, remoteOnSiteHybridResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, RemoteVsOnsiteVsHybrid: result})
+	c.JSON(http.StatusOK, remoteOnSiteHybridResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, RemoteVsOnsiteVsHybrid: result})
 }
 
 type vocationalEducationByLevelResponse struct {
@@ -180,18 +180,18 @@ func (h *Handler) GetVocationalEducationByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetVocationalEducationByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetVocationalEducationByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve vocational education breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, vocationalEducationByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), VocationalEducations: results})
+	c.JSON(http.StatusOK, vocationalEducationByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), VocationalEducations: results})
 }
 
 type genderByLevelResponse struct {
@@ -213,18 +213,18 @@ func (h *Handler) GetGenderByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetGenderByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetGenderByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve gender breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, genderByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Genders: results})
+	c.JSON(http.StatusOK, genderByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Genders: results})
 }
 
 type formalityByLevelResponse struct {
@@ -246,18 +246,18 @@ func (h *Handler) GetFormalityByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetFormalityByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetFormalityByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve formality breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, formalityByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Formalities: results})
+	c.JSON(http.StatusOK, formalityByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Formalities: results})
 }
 
 type educationLevelByLevelResponse struct {
@@ -279,18 +279,18 @@ func (h *Handler) GetEducationLevelByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetEducationLevelByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetEducationLevelByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve education level breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, educationLevelByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), EducationLevels: results})
+	c.JSON(http.StatusOK, educationLevelByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), EducationLevels: results})
 }
 
 type provinceByLevelResponse struct {
@@ -312,18 +312,18 @@ func (h *Handler) GetProvinceByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetProvinceByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetProvinceByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve province breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, provinceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Provinces: results})
+	c.JSON(http.StatusOK, provinceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Provinces: results})
 }
 
 type experienceByLevelResponse struct {
@@ -345,18 +345,18 @@ func (h *Handler) GetExperienceByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetExperienceByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetExperienceByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve experience breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, experienceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Experiences: results})
+	c.JSON(http.StatusOK, experienceByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Experiences: results})
 }
 
 type employmentSectorByLevelResponse struct {
@@ -378,18 +378,18 @@ func (h *Handler) GetEmploymentSectorByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetEmploymentSectorByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	results, err := h.Analytics.GetEmploymentSectorByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve employment sector breakdown", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, employmentSectorByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), EmploymentSectors: results})
+	c.JSON(http.StatusOK, employmentSectorByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), EmploymentSectors: results})
 }
 
 type levelChildrenResponse struct {
@@ -412,18 +412,18 @@ func (h *Handler) GetLevelChildrenHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, childLevel, err := h.Analytics.GetLevelChildren(c.Request.Context(), standard, level, id, dr.Filter)
+	results, childLevel, err := h.Analytics.GetLevelChildren(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve child level data", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, levelChildrenResponse{Standard: standard, Level: level, ID: id, ChildLevel: childLevel, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Children: results})
+	c.JSON(http.StatusOK, levelChildrenResponse{Standard: standard, Level: level, ID: id, ChildLevel: childLevel, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Children: results})
 }
 
 type totalJobCountByLevelResponse struct {
@@ -444,18 +444,18 @@ func (h *Handler) GetTotalJobCountByLevelHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	total, err := h.Analytics.GetTotalJobCountByLevel(c.Request.Context(), standard, level, id, dr.Filter)
+	total, err := h.Analytics.GetTotalJobCountByLevel(c.Request.Context(), standard, level, id, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve total job count", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, totalJobCountByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: dr.FromStr, ToDate: dr.ToStr, TotalJobCount: total})
+	c.JSON(http.StatusOK, totalJobCountByLevelResponse{Standard: standard, Level: level, ID: id, FromDate: q.FromStr, ToDate: q.ToStr, TotalJobCount: total})
 }
 
 type jobCountByDateRangeResponse struct {
@@ -471,18 +471,18 @@ type jobCountByDateRangeResponse struct {
 // a given date range
 func (h *Handler) GetJobCountByDateRangeHandler(c *gin.Context) {
 	standard := c.Param("standard")
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, err := h.Analytics.GetJobCountByDateRange(c.Request.Context(), standard, dr.Filter)
+	results, err := h.Analytics.GetJobCountByDateRange(c.Request.Context(), standard, q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve job counts", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, jobCountByDateRangeResponse{Standard: standard, FromDate: dr.FromStr, ToDate: dr.ToStr, Count: len(results), Data: results})
+	c.JSON(http.StatusOK, jobCountByDateRangeResponse{Standard: standard, FromDate: q.FromStr, ToDate: q.ToStr, Count: len(results), Data: results})
 }
 
 type totalVacancyCountResponse struct {
@@ -493,20 +493,20 @@ type totalVacancyCountResponse struct {
 
 // This function returns the total number of vacancies posted within a given date range
 func (h *Handler) GetTotalVacancyCountHandler(c *gin.Context) {
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	total, err := h.Analytics.GetTotalVacancyCount(c.Request.Context(), dr.Filter)
+	total, err := h.Analytics.GetTotalVacancyCount(c.Request.Context(), q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve total vacancy count", err)
 		return
 	}
 
 	c.JSON(http.StatusOK, totalVacancyCountResponse{
-		FromDate:       dr.FromStr,
-		ToDate:         dr.ToStr,
+		FromDate:       q.FromStr,
+		ToDate:         q.ToStr,
 		TotalVacancies: total,
 	})
 }
@@ -538,16 +538,16 @@ type vacancyTrendResponse struct {
 // This function returns vacancy counts over a date range with granularity that adapts
 // to the range's length: daily under 60 days, monthly otherwise
 func (h *Handler) GetVacancyTrendHandler(c *gin.Context) {
-	dr, ok := parseAnalyticsQuery(c)
+	q, ok := parseAnalyticsQuery(c)
 	if !ok {
 		return
 	}
 
-	results, granularity, err := h.Analytics.GetVacancyTrend(c.Request.Context(), dr.Filter)
+	results, granularity, err := h.Analytics.GetVacancyTrend(c.Request.Context(), q.Filter)
 	if err != nil {
 		respondRepoError(c, "Failed to retrieve vacancy trend data", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, vacancyTrendResponse{FromDate: dr.FromStr, ToDate: dr.ToStr, Granularity: granularity, Count: len(results), Data: results})
+	c.JSON(http.StatusOK, vacancyTrendResponse{FromDate: q.FromStr, ToDate: q.ToStr, Granularity: granularity, Count: len(results), Data: results})
 }
