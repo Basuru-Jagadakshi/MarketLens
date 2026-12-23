@@ -856,7 +856,7 @@ func trendMarketCondition(jobMarket *models.JobMarket) (string, []any) {
 	if jobMarket == nil {
 		return "", nil
 	}
-	return "\n\t\t                    AND meta_data.job_market = ?", []any{string(*jobMarket)}
+	return " AND meta_data.job_market = ?", []any{string(*jobMarket)}
 }
 
 func formatDayLabel(t time.Time) string {
