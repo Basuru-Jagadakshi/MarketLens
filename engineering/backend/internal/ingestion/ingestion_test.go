@@ -331,6 +331,30 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 			},
 		},
 		{
+			// A placeholder is not a country, so it must not decide the market:
+			// the LLM's "local" stands and the job is not turned foreign.
+			name: "a placeholder country code does not make the job foreign",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "ZZ", "job_market": "local",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Test Co", "Tester", "Colombo", "Testing a placeholder country code that names no country.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketLocal {
+					t.Errorf("expected JobMarket local, got %q", meta.JobMarket)
+				}
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+				}
+				if meta.GeoDataID == nil {
+					t.Error("expected the local job to keep its province")
+				}
+			},
+		},
+		{
 			name: "extraction response wrapped in a markdown code fence",
 			respond: extractionResponder("```json\n" +
 				strings.Replace(validExtractionJSON, `"onsite"`, `"remote"`, 1) + "\n```"),

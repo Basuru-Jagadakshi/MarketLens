@@ -610,27 +610,29 @@ func normalizeWorkMode(raw string) models.WorkMode {
 }
 
 // normalizeCountryCode turns the LLM's country code into the ISO 3166-1
-// alpha-2 code the country table is keyed by, or "" when it is not one. The
-// language package accepts alpha-2, alpha-3 and numeric codes in any case and
-// canonicalizes the ones ISO has replaced, so "uk", "GBR" and "826" all become
-// "GB" and the retired "BU" becomes "MM". Names and made-up codes such as
-// "UAE" or "Sri Lanka", and the empty string the prompt asks for when the ad
-// names no country, give "".
+// alpha-2 code the country table is keyed by, or "" when it is not a country.
 //
-// A code that is well-formed but not a country in the table ("QQ") still comes
-// back as is: whether it is a real country is decided by the country table when
-// the job is saved.
+// It accepts alpha-2, alpha-3 and numeric codes in any case, and replaces the
+// codes ISO has retired, so "uk", "GBR" and "826" give "GB" and "BU" gives
+// "MM". It gives "" for:
+//   - an empty code, which the prompt asks for when the ad names no country;
+//   - names and made-up codes such as "Sri Lanka" or "UAE";
+//   - regions that are not countries: placeholders such as "ZZ", "QQ" and "AA",
+//     and groups such as "EU" or "001". The job market is decided from the
+//     code, so letting one through would make the job foreign.
+//
+// A real country that is missing from the country table still comes back as
+// is. The table decides that when the job is saved.
 func normalizeCountryCode(raw string) string {
 	region, err := language.ParseRegion(strings.TrimSpace(raw))
 	if err != nil {
 		return ""
 	}
-	code := region.Canonicalize().String()
-	// Regions such as the world ("001") have no alpha-2 code.
-	if len(code) != 2 {
+	region = region.Canonicalize()
+	if !region.IsCountry() {
 		return ""
 	}
-	return code
+	return region.String()
 }
 
 // normalizeJobMarket decides the job market. When there is a country code it
