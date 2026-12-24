@@ -26,6 +26,10 @@ func TestMetadataBuilder_Build(t *testing.T) {
 		{"employment sector option", "2: Government"},
 		{"education level option", "3: Bachelor's Degree"},
 		{"experience option", "2: 1-2 Years"},
+		// A Sri Lankan agency advertising overseas work must not get "LK",
+		// because the country code decides the job market.
+		{"country code is where the work is", "NOT the country of the employer"},
+		{"agency example for country code", `the country_code is "AE", not "LK"`},
 	}
 
 	b := newMetadataBuilder(newServices(setupDB(t)), time.Minute)

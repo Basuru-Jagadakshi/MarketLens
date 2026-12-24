@@ -101,8 +101,11 @@ Default: "onsite"
 
 - 'country_code': The ISO 3166-1 alpha-2 code of the country where the work is performed, in capital letters
     (e.g. "LK" for Sri Lanka, "AE" for the United Arab Emirates, "GB" for the United Kingdom, "SA" for Saudi Arabia).
-    Use the location, employer and description. A city maps to its country (e.g. Dubai is "AE").
-    If the text does not say, use an empty string "". Do not guess.
+    It is the country of the work itself, NOT the country of the employer or of the ad's location. Read the whole text to find where the work is.
+    A city maps to its country (e.g. Dubai is "AE").
+    A Sri Lankan recruitment agency advertising jobs abroad is in Sri Lanka, but its jobs are not: for "Lanka Overseas Employment Agency, Colombo - drivers needed in Dubai" the country_code is "AE", not "LK".
+    Use "LK" only when the work itself is in Sri Lanka.
+    If the text does not say where the work is, use an empty string "". Do not guess.
     Default: ""
 
 - 'job_market': Which job market the job belongs to, based on where the work is performed: Sri Lanka (local) or abroad (foreign).
