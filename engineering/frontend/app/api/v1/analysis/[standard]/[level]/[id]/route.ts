@@ -42,7 +42,6 @@ export async function GET(
   if (jobMarket) backendParams.set("job-market", jobMarket);
   const queryString = backendParams.toString();
 
-  console.log("[analysis] fetching from backend:", { standard, level, id, fromDate, toDate, jobMarket });
 
   const { data, errors, allFailed, firstError } = await fetchSections(
     ANALYSIS_TYPES.map((type) => ({

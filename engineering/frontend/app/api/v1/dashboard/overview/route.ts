@@ -21,7 +21,6 @@ export async function GET(request: NextRequest) {
   if (jobMarket) backendParams.set("job-market", jobMarket);
   const queryString = backendParams.toString();
 
-  console.log("[dashboard-overview] fetching from backend:", { fromDate, toDate, jobMarket });
 
   const { data, errors, allFailed, firstError } = await fetchSections([
     { key: "vacancy_trend", url: `${BACKEND_API}/vacancy-trend?${queryString}` },

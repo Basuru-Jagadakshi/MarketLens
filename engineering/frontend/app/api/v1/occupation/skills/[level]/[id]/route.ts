@@ -36,7 +36,6 @@ export async function GET(
   if (offset) allSkillsParams.set("offset", offset);
   const allSkillsQueryString = allSkillsParams.toString();
 
-  console.log("[occupation-skills] fetching from backend:", { level, id, fromDate, toDate, jobMarket, limit, offset });
 
   const { data, errors, allFailed, firstError } = await fetchSections([
     { key: "top_15_skills", url: `${BACKEND_API}/occupation/${level}/${id}/skills?${top15Params.toString()}` },
