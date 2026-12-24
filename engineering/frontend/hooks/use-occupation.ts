@@ -10,7 +10,7 @@ import {
 } from "@/types/occupation";
 import { isValidDateRange } from "@/lib/date-range";
 import { fetchJson } from "@/lib/fetch-json";
-import { JOB_MARKET, JOB_MARKET_PARAM } from "@/lib/job-market";
+import { DEFAULT_JOB_MARKET, JOB_MARKET_PARAM, type JobMarket } from "@/lib/job-market";
 import { OCCUPATION_QUERY_KEYS } from "@/lib/kpi-config";
 import { useHierarchyRoot, useHierarchyChildren } from "@/hooks/use-hierarchy-queries";
 
@@ -23,11 +23,12 @@ async function fetchOccupationSkills(
   id: number,
   fromDate: string,
   toDate: string,
+  jobMarket: JobMarket,
   limit: number,
   offset: number,
   signal?: AbortSignal,
 ): Promise<OccupationSkillsResponse> {
-  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate, [JOB_MARKET_PARAM]: JOB_MARKET, limit: String(limit), offset: String(offset) });
+  const params = new URLSearchParams({ "from-date": fromDate, "to-date": toDate, [JOB_MARKET_PARAM]: jobMarket, limit: String(limit), offset: String(offset) });
   return fetchJson<OccupationSkillsResponse>(`${BASE}/occupation/skills/${level}/${id}?${params.toString()}`, { signal, errorMessage: "Failed to fetch occupation skills" });
 }
 
@@ -39,17 +40,18 @@ export function useOccupationSkills(
   page: number,
   pageSize: number,
   enabled: boolean,
+  jobMarket: JobMarket = DEFAULT_JOB_MARKET,
 ) {
   const limit = pageSize;
   const offset = (page - 1) * pageSize;
   return useQuery<OccupationSkillsResponse>({
-    queryKey: ["occupation-skills", level, id, fromDate, toDate, limit, offset],
-    queryFn: ({ signal }) => fetchOccupationSkills(level as string, id as number, fromDate, toDate, limit, offset, signal),
+    queryKey: ["occupation-skills", level, id, fromDate, toDate, jobMarket, limit, offset],
+    queryFn: ({ signal }) => fetchOccupationSkills(level as string, id as number, fromDate, toDate, jobMarket, limit, offset, signal),
     // Keep the previous page on screen while the next one loads, but only for
-    // the same occupation node and dates: another node's skills must not show
-    // under this node's header.
+    // the same occupation node, dates and market: another node's skills must
+    // not show under this node's header.
     placeholderData: (previous, previousQuery) =>
-      previousQuery && previousQuery.queryKey.slice(1, 5).join("|") === [level, id, fromDate, toDate].join("|")
+      previousQuery && previousQuery.queryKey.slice(1, 6).join("|") === [level, id, fromDate, toDate, jobMarket].join("|")
         ? previous
         : undefined,
     enabled: enabled && level !== null && id !== null && isValidDateRange(fromDate, toDate),

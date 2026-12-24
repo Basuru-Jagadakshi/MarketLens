@@ -49,13 +49,32 @@ describe("hierarchyAnalysisRequest", () => {
   it("puts the standard, level and id in the URL and query key", () => {
     const req = hierarchyAnalysisRequest("occupation", "minor-group", 12, FROM, TO);
     expect(req.url).toBe(`/api/v1/analysis/occupation/minor-group/12?${DATES}&job-market=local`);
-    expect(req.queryKey).toEqual(["analysis", "occupation", "minor-group", 12, FROM, TO]);
+    expect(req.queryKey).toEqual(["analysis", "occupation", "minor-group", 12, FROM, TO, "local"]);
   });
 
   it("uses a different query key for each standard", () => {
     const occupation = hierarchyAnalysisRequest("occupation", "unit-group", 1, FROM, TO);
     const industry = hierarchyAnalysisRequest("industry", "unit-group", 1, FROM, TO);
     expect(occupation.queryKey).not.toEqual(industry.queryKey);
+  });
+
+  it("counts local jobs unless a market is given", () => {
+    const req = hierarchyAnalysisRequest("occupation", "minor-group", 12, FROM, TO);
+    expect(req.url).toContain("job-market=local");
+  });
+
+  it("asks for the market it is given", () => {
+    const req = hierarchyAnalysisRequest("occupation", "minor-group", 12, FROM, TO, "foreign");
+    expect(req.url).toBe(`/api/v1/analysis/occupation/minor-group/12?${DATES}&job-market=foreign`);
+    expect(req.queryKey).toEqual(["analysis", "occupation", "minor-group", 12, FROM, TO, "foreign"]);
+  });
+
+  // Without the market in the key, switching markets would show the cached
+  // numbers of the other one.
+  it("uses a different query key for each market", () => {
+    const local = hierarchyAnalysisRequest("occupation", "unit-group", 1, FROM, TO, "local");
+    const foreign = hierarchyAnalysisRequest("occupation", "unit-group", 1, FROM, TO, "foreign");
+    expect(local.queryKey).not.toEqual(foreign.queryKey);
   });
 
   it("is enabled only with a level, an id and a valid date range", () => {
