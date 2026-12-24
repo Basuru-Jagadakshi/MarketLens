@@ -2,6 +2,7 @@ package api
 
 import (
 	"marketlens-go-backend/internal/models"
+	"marketlens-go-backend/internal/service"
 	"net/http"
 	"strconv"
 
@@ -545,7 +546,7 @@ func (h *Handler) GetDashboardCardDataHandler(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, dashboardCardDataResponse{JobMarket: jobMarketLabel(market), DashboardCardData: data})
+	c.JSON(http.StatusOK, dashboardCardDataResponse{JobMarket: service.JobMarketLabel(market), DashboardCardData: data})
 }
 
 type vacancyTrendResponse struct {

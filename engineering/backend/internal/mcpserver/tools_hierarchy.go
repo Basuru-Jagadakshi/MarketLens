@@ -167,7 +167,11 @@ func registerLevelBreakdownTool[T any](
 			if err != nil {
 				return nil, nil, toolError(name, err)
 			}
-			return nil, wrapIfList(out), nil
+			result, err := withJobMarket(out, f)
+			if err != nil {
+				return nil, nil, toolError(name, err)
+			}
+			return nil, result, nil
 		},
 	)
 }
@@ -189,6 +193,6 @@ func registerChildrenTool(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_hierarchy_children", err)
 		}
-		return nil, map[string]any{"child_level": childLevel, "children": items}, nil
+		return nil, map[string]any{"child_level": childLevel, "children": items, "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 }

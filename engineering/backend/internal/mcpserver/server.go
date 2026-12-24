@@ -64,6 +64,7 @@ const serverInstructions = labourMarketInstructions + "\n\n" + newspaperInstruct
 
 const labourMarketInstructions = `Labour market data tools - how they fit together:
 - All counts are numbers of job vacancies (from job posts), not numbers of workers or employment. Describe them as vacancies.
+- Statistics results include job_market: "local" (work in Sri Lanka), "foreign" (work abroad) or "all" (both). Tools count local jobs unless job_market says otherwise. Always tell the user which jobs the numbers are about.
 - Statistics tools need from_date and to_date (YYYY-MM-DD). If the user does not give a period, use January 1 of the current year to today and tell them which period you used.
 - Reference lists (get_experiences, get_provinces, get_job_types, get_employment_sectors, get_education_levels, get_formalities, get_genders, get_vocational_educations) only list the available values, with no counts. For vacancy counts by one of those dimensions use the matching get_*_by_level tool.
 - Two classification hierarchies exist: 'occupation' (major-group > sub-major-group > minor-group > unit-group > occupation-group) and 'industry' (industry-sector > industry-division > industry-group > industry-class > industry-subclass). A level must belong to the standard it is used with. Use get_major_groups / get_industry_sectors to get top-level ids, and get_hierarchy_children to go one level down (the leaf levels have no children).
@@ -302,6 +303,30 @@ func StartHTTP(ctx context.Context, server *mcp.Server, verifier *auth.Verifier,
 	return httpserver.ServeUntilDone(ctx, srv, ln, shutdownGracePeriod, func(drainCtx context.Context) {
 		closeIdleSessions(drainCtx, server, tracker)
 	})
+}
+
+// withJobMarket adds the market a tool counted to its result, so the model can
+// say which jobs the numbers are about. A list becomes {"items": [...]}, like
+// wrapIfList; an object, or a struct that marshals to one, gets one more field.
+func withJobMarket(v any, f models.AnalyticsFilter) (map[string]any, error) {
+	out := map[string]any{}
+	switch wrapped := wrapIfList(v).(type) {
+	case map[string]any:
+		for k, val := range wrapped {
+			out[k] = val
+		}
+	case nil:
+	default:
+		body, err := json.Marshal(wrapped)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, err
+		}
+	}
+	out["job_market"] = service.JobMarketLabel(f.JobMarket)
+	return out, nil
 }
 
 func wrapIfList(v any) any {

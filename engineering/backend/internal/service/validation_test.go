@@ -62,3 +62,23 @@ func TestValidateAnalyticsFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestJobMarketLabel(t *testing.T) {
+	local, foreign := models.JobMarketLocal, models.JobMarketForeign
+	tests := []struct {
+		name   string
+		market *models.JobMarket
+		want   string
+	}{
+		{"local", &local, "local"},
+		{"foreign", &foreign, "foreign"},
+		{"both markets", nil, "all"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := JobMarketLabel(tt.market); got != tt.want {
+				t.Errorf("JobMarketLabel() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

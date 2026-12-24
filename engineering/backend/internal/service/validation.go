@@ -88,6 +88,16 @@ func ParseJobMarket(raw string) (*models.JobMarket, error) {
 	return nil, ValidationErrorf("invalid job-market %q, expected local, foreign or all", raw)
 }
 
+// JobMarketLabel is ParseJobMarket the other way round: how a response names
+// the market a query counted, which is the market itself or "all" when the
+// filter counts both.
+func JobMarketLabel(m *models.JobMarket) string {
+	if m == nil {
+		return "all"
+	}
+	return string(*m)
+}
+
 // validateParentExists turns a parent lookup's "not found" into a
 // validation error naming the offending field; any other error (a real DB
 // problem) passes through unchanged so it surfaces as a 500, not a

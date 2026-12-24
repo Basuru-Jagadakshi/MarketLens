@@ -31,7 +31,7 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_all_skills_by_occupation", err)
 		}
-		return nil, map[string]any{"items": items, "total": total, "limit": svcs.Analytics.SkillsPageLimit(in.Limit), "offset": max(in.Offset, 0)}, nil
+		return nil, map[string]any{"items": items, "total": total, "limit": svcs.Analytics.SkillsPageLimit(in.Limit), "offset": max(in.Offset, 0), "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -53,7 +53,11 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_top_hiring_employers_by_occupation", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_top_hiring_employers_by_occupation", err)
+		}
+		return nil, result, nil
 	})
 
 	// Adaptive vacancy trend + total (national, not level-scoped)
@@ -71,7 +75,7 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_vacancy_trend", err)
 		}
-		return nil, map[string]any{"granularity": granularity, "data": data}, nil
+		return nil, map[string]any{"granularity": granularity, "data": data, "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -86,7 +90,7 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_vacancy_total", err)
 		}
-		return nil, map[string]any{"total_vacancies": total}, nil
+		return nil, map[string]any{"total_vacancies": total, "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	// Date-range occupation/industry counts
@@ -106,7 +110,11 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_occupations_by_date_range", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_occupations_by_date_range", err)
+		}
+		return nil, result, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -124,6 +132,10 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		if err != nil {
 			return nil, nil, toolError("get_industries_by_date_range", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_industries_by_date_range", err)
+		}
+		return nil, result, nil
 	})
 }

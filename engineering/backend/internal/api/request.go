@@ -66,15 +66,6 @@ type analyticsQuery struct {
 	Filter    models.AnalyticsFilter
 }
 
-// jobMarketLabel is how a response names the market a query counted: the
-// market itself, or "all" when the filter counts both.
-func jobMarketLabel(m *models.JobMarket) string {
-	if m == nil {
-		return "all"
-	}
-	return string(*m)
-}
-
 // parseAnalyticsQuery is parseDateRangeQuery plus the optional "job-market"
 // param (local, foreign or all). Leaving it out counts both markets; the
 // caller decides what to show. It writes the 400 itself, so ok is false iff
@@ -90,7 +81,7 @@ func parseAnalyticsQuery(c *gin.Context) (analyticsQuery, bool) {
 	}
 	return analyticsQuery{
 		dateRange: dr,
-		MarketStr: jobMarketLabel(market),
+		MarketStr: service.JobMarketLabel(market),
 		Filter:    models.AnalyticsFilter{From: dr.From, To: dr.To, JobMarket: market},
 	}, true
 }
