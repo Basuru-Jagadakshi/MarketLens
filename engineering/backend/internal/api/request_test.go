@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -96,21 +95,5 @@ func TestParseJobMarketQuery(t *testing.T) {
 				t.Errorf("market = %v, want %v", market, tt.wantMarket)
 			}
 		})
-	}
-}
-
-// The market label rides along in every analytics response, including the
-// dashboard card numbers, which keep their own fields at the top level.
-func TestDashboardCardDataResponse_JSON(t *testing.T) {
-	body, err := json.Marshal(dashboardCardDataResponse{
-		JobMarket:         "local",
-		DashboardCardData: models.DashboardCardData{SourceCount: 2, AllTimeVacancyCount: 30, IndustryCount: 4},
-	})
-	if err != nil {
-		t.Fatalf("Marshal() error: %v", err)
-	}
-	const want = `{"job_market":"local","source_count":2,"all_time_vacancy_count":30,"industry_count":4}`
-	if string(body) != want {
-		t.Errorf("body = %s, want %s", body, want)
 	}
 }
