@@ -15,43 +15,49 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		Name:        "get_all_skills_by_occupation",
 		Description: "Get all skills (paginated) for a given occupation hierarchy level and id, within a date range.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		Level    string `json:"level" jsonschema:"occupation hierarchy level: 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'"`
-		ID       uint   `json:"id" jsonschema:"the numeric id at that level"`
-		FromDate string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
-		ToDate   string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
-		Limit    int    `json:"limit,omitempty" jsonschema:"max rows to return, default 20, max 100"`
-		Offset   int    `json:"offset,omitempty" jsonschema:"rows to skip, default 0"`
+		Level     string `json:"level" jsonschema:"occupation hierarchy level: 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'"`
+		ID        uint   `json:"id" jsonschema:"the numeric id at that level"`
+		FromDate  string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
+		ToDate    string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+		JobMarket string `json:"job_market,omitempty" jsonschema:"which jobs to count: 'local' (work in Sri Lanka), 'foreign' (work abroad) or 'all' (both). Defaults to 'local'; use 'foreign' or 'all' only when the user asks about overseas jobs"`
+		Limit     int    `json:"limit,omitempty" jsonschema:"max rows to return, default 20, max 100"`
+		Offset    int    `json:"offset,omitempty" jsonschema:"rows to skip, default 0"`
 	}) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		items, total, err := svcs.Analytics.GetAllSkillsByOccupationLevel(ctx, in.Level, in.ID, from, to, in.Limit, in.Offset)
+		items, total, err := svcs.Analytics.GetAllSkillsByOccupationLevel(ctx, in.Level, in.ID, f, in.Limit, in.Offset)
 		if err != nil {
 			return nil, nil, toolError("get_all_skills_by_occupation", err)
 		}
-		return nil, map[string]any{"items": items, "total": total, "limit": svcs.Analytics.SkillsPageLimit(in.Limit), "offset": max(in.Offset, 0)}, nil
+		return nil, map[string]any{"items": items, "total": total, "limit": svcs.Analytics.SkillsPageLimit(in.Limit), "offset": max(in.Offset, 0), "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_top_hiring_employers_by_occupation",
 		Description: "Get the top hiring employers for a given occupation hierarchy level and id, within a date range.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		Level    string `json:"level" jsonschema:"occupation hierarchy level: 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'"`
-		ID       uint   `json:"id" jsonschema:"the numeric id at that level"`
-		FromDate string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
-		ToDate   string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
-		Limit    int    `json:"limit,omitempty" jsonschema:"max rows to return, default 5, max 100"`
+		Level     string `json:"level" jsonschema:"occupation hierarchy level: 'major-group', 'sub-major-group', 'minor-group', 'unit-group' or 'occupation-group'"`
+		ID        uint   `json:"id" jsonschema:"the numeric id at that level"`
+		FromDate  string `json:"from_date" jsonschema:"start date, format YYYY-MM-DD. If the user gave no period, use January 1 of the current year and tell them the period you used"`
+		ToDate    string `json:"to_date" jsonschema:"end date, format YYYY-MM-DD. If the user gave no period, use today"`
+		JobMarket string `json:"job_market,omitempty" jsonschema:"which jobs to count: 'local' (work in Sri Lanka), 'foreign' (work abroad) or 'all' (both). Defaults to 'local'; use 'foreign' or 'all' only when the user asks about overseas jobs"`
+		Limit     int    `json:"limit,omitempty" jsonschema:"max rows to return, default 5, max 100"`
 	}) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := svcs.Analytics.GetHiringEmployersByOccupationLevel(ctx, in.Level, in.ID, from, to, in.Limit)
+		out, err := svcs.Analytics.GetHiringEmployersByOccupationLevel(ctx, in.Level, in.ID, f, in.Limit)
 		if err != nil {
 			return nil, nil, toolError("get_top_hiring_employers_by_occupation", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_top_hiring_employers_by_occupation", err)
+		}
+		return nil, result, nil
 	})
 
 	// Adaptive vacancy trend + total (national, not level-scoped)
@@ -61,30 +67,30 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 		Description: "Get the national vacancy trend over a date range. Automatically buckets daily " +
 			"for ranges under 60 days, or monthly for longer ranges.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dateRangeInput) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		data, granularity, err := svcs.Analytics.GetVacancyTrend(ctx, from, to)
+		data, granularity, err := svcs.Analytics.GetVacancyTrend(ctx, f)
 		if err != nil {
 			return nil, nil, toolError("get_vacancy_trend", err)
 		}
-		return nil, map[string]any{"granularity": granularity, "data": data}, nil
+		return nil, map[string]any{"granularity": granularity, "data": data, "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_vacancy_total",
 		Description: "Get the total national vacancy count for a date range.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dateRangeInput) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		total, err := svcs.Analytics.GetTotalVacancyCount(ctx, from, to)
+		total, err := svcs.Analytics.GetTotalVacancyCount(ctx, f)
 		if err != nil {
 			return nil, nil, toolError("get_vacancy_total", err)
 		}
-		return nil, map[string]any{"total_vacancies": total}, nil
+		return nil, map[string]any{"total_vacancies": total, "job_market": service.JobMarketLabel(f.JobMarket)}, nil
 	})
 
 	// Date-range occupation/industry counts
@@ -96,15 +102,19 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 			"(e.g. which occupations are hiring most). To break down one specific group (by province, " +
 			"gender, etc.), use the get_*_by_level tools; to go one level deeper, use get_hierarchy_children.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dateRangeInput) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := svcs.Analytics.GetJobCountByDateRange(ctx, "occupation", from, to)
+		out, err := svcs.Analytics.GetJobCountByDateRange(ctx, "occupation", f)
 		if err != nil {
 			return nil, nil, toolError("get_occupations_by_date_range", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_occupations_by_date_range", err)
+		}
+		return nil, result, nil
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -114,14 +124,18 @@ func registerAnalysisTools(server *mcp.Server, svcs *service.Services) {
 			"(e.g. which industries are hiring most). To break down one specific sector (by province, " +
 			"gender, etc.), use the get_*_by_level tools; to go one level deeper, use get_hierarchy_children.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dateRangeInput) (*mcp.CallToolResult, any, error) {
-		from, to, err := service.ParseDateRange(in.FromDate, in.ToDate)
+		f, err := analyticsFilter(in.FromDate, in.ToDate, in.JobMarket)
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := svcs.Analytics.GetJobCountByDateRange(ctx, "industry", from, to)
+		out, err := svcs.Analytics.GetJobCountByDateRange(ctx, "industry", f)
 		if err != nil {
 			return nil, nil, toolError("get_industries_by_date_range", err)
 		}
-		return nil, wrapIfList(out), nil
+		result, err := withJobMarket(out, f)
+		if err != nil {
+			return nil, nil, toolError("get_industries_by_date_range", err)
+		}
+		return nil, result, nil
 	})
 }

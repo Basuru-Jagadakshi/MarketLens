@@ -711,3 +711,117 @@ func TestStore_SaveOneJob_SourceID(t *testing.T) {
 		})
 	}
 }
+
+// ---------- SaveOneJob country lookup ----------
+
+func TestStore_SaveOneJob_Country(t *testing.T) {
+	// Several countries are seeded so a job can only end up with the right one
+	// by matching on the code, not by being linked to the only row there is.
+	tests := []struct {
+		name    string
+		country *models.Country
+		// wantName is the name of the country the saved job should point at;
+		// empty means it should point at none.
+		wantName string
+	}{
+		{"a known code is linked to its country", &models.Country{Code: "LK"}, "Sri Lanka"},
+		{"another known code is linked to its own country", &models.Country{Code: "AE"}, "United Arab Emirates"},
+		{"a third known code is linked to its own country", &models.Country{Code: "GB"}, "United Kingdom"},
+		{"a lower-case code is saved with no country", &models.Country{Code: "lk"}, ""},
+		{"a mixed-case code is saved with no country", &models.Country{Code: "Ae"}, ""},
+		{"an unknown code is saved with no country", &models.Country{Code: "QQ"}, ""},
+		{"an empty code is saved with no country", &models.Country{Code: ""}, ""},
+		{"no country is saved with no country", nil, ""},
+	}
+	seeded := []struct{ code, name string }{
+		{"LK", "Sri Lanka"},
+		{"AE", "United Arab Emirates"},
+		{"GB", "United Kingdom"},
+		{"QA", "Qatar"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := testutil.SetupTestDB(t)
+			store := repositories.NewStore(db)
+			for _, c := range seeded {
+				seedCountry(t, db, c.code, c.name)
+			}
+
+			job := &models.JobPost{
+				JobRole:  "Driver",
+				WorkMode: models.WorkModeOnsite,
+				MetaData: models.JobMetaData{Country: tt.country, JobMarket: models.JobMarketLocal, PostedAt: time.Now()},
+			}
+			// A miss must not fail the job, unlike an unregistered province.
+			if err := store.SaveOneJob(context.Background(), job, nil); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			meta := loadMeta(t, db, job.ID)
+			if tt.wantName == "" {
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+				}
+			} else {
+				if meta.CountryID == nil {
+					t.Fatalf("expected the country %q, got none", tt.wantName)
+				}
+				var got models.Country
+				if err := db.First(&got, *meta.CountryID).Error; err != nil {
+					t.Fatalf("failed to load country %d: %v", *meta.CountryID, err)
+				}
+				if got.Name != tt.wantName {
+					t.Errorf("expected country %q, got %q", tt.wantName, got.Name)
+				}
+				if got.Code != tt.country.Code {
+					t.Errorf("expected code %q, got %q", tt.country.Code, got.Code)
+				}
+			}
+			// The lookup never creates a country row.
+			if got := countRows(t, db, &models.Country{}, "1 = 1"); got != int64(len(seeded)) {
+				t.Errorf("expected the country table to still hold %d rows, got %d", len(seeded), got)
+			}
+		})
+	}
+}
+
+func TestStore_SaveOneJob_CountryLookupError(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	store := repositories.NewStore(db)
+	if err := db.Migrator().DropTable(&models.Country{}); err != nil {
+		t.Fatalf("failed to drop the country table: %v", err)
+	}
+
+	// The employer is saved before the country is looked up, so it shows
+	// whether the failure rolls the whole job back.
+	job := &models.JobPost{
+		JobRole:  "Driver",
+		WorkMode: models.WorkModeOnsite,
+		Employer: &models.Employer{Name: "Acme"},
+		MetaData: models.JobMetaData{Country: &models.Country{Code: "LK"}, JobMarket: models.JobMarketLocal, PostedAt: time.Now()},
+	}
+	// Unlike an unknown code, a lookup that cannot run fails the job.
+	err := store.SaveOneJob(context.Background(), job, nil)
+	if err == nil {
+		t.Fatal("expected an error when the country lookup fails")
+	}
+	// Whether the failure counts as transient depends on the database's error
+	// code, which SQLite does not give, so only the failing step is checked.
+	if !strings.Contains(err.Error(), "country lookup failed") {
+		t.Errorf("expected the error to name the country lookup, got: %v", err)
+	}
+
+	for _, m := range []struct {
+		name  string
+		model interface{}
+	}{
+		{"job_post", &models.JobPost{}},
+		{"meta_data", &models.JobMetaData{}},
+		{"employer", &models.Employer{}},
+	} {
+		if got := countRows(t, db, m.model, ""); got != 0 {
+			t.Errorf("expected the failed save to roll back %s, got %d rows", m.name, got)
+		}
+	}
+}

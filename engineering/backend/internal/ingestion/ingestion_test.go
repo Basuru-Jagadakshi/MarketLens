@@ -21,7 +21,7 @@ func loadJobs(t *testing.T, db *gorm.DB) []models.JobPost {
 	t.Helper()
 
 	var jobs []models.JobPost
-	if err := db.Preload("MetaData").Preload("JobType").Preload("Skills").Order("id ASC").Find(&jobs).Error; err != nil {
+	if err := db.Preload("MetaData").Preload("MetaData.Country").Preload("JobType").Preload("Skills").Order("id ASC").Find(&jobs).Error; err != nil {
 		t.Fatalf("loading saved jobs: %v", err)
 	}
 	return jobs
@@ -191,6 +191,166 @@ func TestProcessBatch_Succeeds(t *testing.T) {
 				}
 				if jobs[0].WorkMode != models.WorkModeOnsite {
 					t.Errorf("expected WorkMode to default to 'onsite' when omitted, got %q", jobs[0].WorkMode)
+				}
+			},
+		},
+		{
+			// A foreign job keeps its country, and carries no province even if
+			// the LLM returned one.
+			name: "foreign job stores its country and job market and has no province",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "AE", "job_market": "foreign",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Gulf Hospitality", "Hotel Waiter", "Dubai", "Overseas hotel vacancy recruited through a Colombo agency.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketForeign {
+					t.Errorf("expected JobMarket foreign, got %q", meta.JobMarket)
+				}
+				if meta.Country == nil || meta.Country.Code != "AE" {
+					t.Errorf("expected the AE country, got %+v", meta.Country)
+				}
+				if meta.GeoDataID != nil {
+					t.Errorf("expected no province for a foreign job, got GeoDataID %d", *meta.GeoDataID)
+				}
+			},
+		},
+		{
+			// The country code decides the market, so the LLM's "local" is
+			// overridden. The job is still saved, and as a foreign job it has no
+			// province even though the LLM returned one.
+			name: "a local job market with a foreign country is saved as foreign",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "GB", "job_market": "local",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "London Care", "Care Assistant", "London", "Care vacancy that the LLM wrongly called local.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketForeign {
+					t.Errorf("expected JobMarket foreign, got %q", meta.JobMarket)
+				}
+				if meta.Country == nil || meta.Country.Code != "GB" {
+					t.Errorf("expected the GB country, got %+v", meta.Country)
+				}
+				if meta.GeoDataID != nil {
+					t.Errorf("expected no province for a foreign job, got GeoDataID %d", *meta.GeoDataID)
+				}
+			},
+		},
+		{
+			// The country code decides the market the other way too, and a Sri
+			// Lankan job keeps its province.
+			name: "a foreign job market with Sri Lanka is saved as local",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "LK", "job_market": "foreign",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Colombo Foods", "Cook", "Colombo", "Colombo vacancy that the LLM wrongly called foreign.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketLocal {
+					t.Errorf("expected JobMarket local, got %q", meta.JobMarket)
+				}
+				if meta.Country == nil || meta.Country.Code != "LK" {
+					t.Errorf("expected the LK country, got %+v", meta.Country)
+				}
+				if meta.GeoDataID == nil {
+					t.Error("expected the Western province to be kept for a local job")
+				}
+			},
+		},
+		{
+			// The LLM gave a code but no usable job market, so the job market follows the code.
+			name: "job market is derived from the country code when the LLM omits it",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": ""}, "country_code": "ae",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Gulf Hospitality", "Hotel Waiter", "Dubai", "Overseas hotel vacancy with a lower-case country code.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketForeign {
+					t.Errorf("expected JobMarket foreign, got %q", meta.JobMarket)
+				}
+				if meta.Country == nil || meta.Country.Code != "AE" {
+					t.Errorf("expected the lower-case code to resolve to the AE country, got %+v", meta.Country)
+				}
+			},
+		},
+		{
+			// Fields the LLM left out fall back to local with no country, so the
+			// insert never fails on the NOT NULL job_market column.
+			name:    "omitted country code and job market become local with no country",
+			respond: extractionResponder(validExtractionJSON),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Test Co", "Tester", "Colombo", "Testing missing country handling", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketLocal {
+					t.Errorf("expected JobMarket local, got %q", meta.JobMarket)
+				}
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+				}
+				if meta.GeoDataID == nil {
+					t.Error("expected the local job to keep its province")
+				}
+			},
+		},
+		{
+			// A code that is not in the country table must not fail the job: the
+			// job is saved with no country.
+			name: "unknown country code saves the job with no country",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "QQ", "job_market": "foreign",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Test Co", "Tester", "Somewhere", "Testing a country code that is not in the country table.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.CountryID != nil {
+					t.Errorf("expected no country for an unknown code, got CountryID %d", *meta.CountryID)
+				}
+				if meta.JobMarket != models.JobMarketForeign {
+					t.Errorf("expected the LLM's foreign market to be kept, got %q", meta.JobMarket)
+				}
+			},
+		},
+		{
+			// A placeholder is not a country, so it must not decide the market:
+			// the LLM's "local" stands and the job is not turned foreign.
+			name: "a placeholder country code does not make the job foreign",
+			respond: extractionResponder(strings.Replace(validExtractionJSON,
+				`"geo_data": {"province": "Western"},`,
+				`"geo_data": {"province": "Western"}, "country_code": "ZZ", "job_market": "local",`, 1)),
+			batch: []ingestion.RawJobInput{
+				rawJob("job-1", "Test Co", "Tester", "Colombo", "Testing a placeholder country code that names no country.", "Test", 1),
+			},
+			wantJobs: 1,
+			check: func(t *testing.T, jobs []models.JobPost) {
+				meta := jobs[0].MetaData
+				if meta.JobMarket != models.JobMarketLocal {
+					t.Errorf("expected JobMarket local, got %q", meta.JobMarket)
+				}
+				if meta.CountryID != nil {
+					t.Errorf("expected no country, got CountryID %d", *meta.CountryID)
+				}
+				if meta.GeoDataID == nil {
+					t.Error("expected the local job to keep its province")
 				}
 			},
 		},

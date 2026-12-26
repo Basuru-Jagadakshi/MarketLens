@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ENV } from "@/config/env";
 import { isValidDateRange } from "@/lib/date-range";
 import { fetchJson } from "@/lib/fetch-json";
+import { DEFAULT_JOB_MARKET, JOB_MARKET_PARAM, type JobMarket } from "@/lib/job-market";
 import type { AnalysisResponse } from "@/types/analysis";
 
 const BASE = ENV.NEXT_PUBLIC_API_BASE_URL;
@@ -16,6 +17,11 @@ interface HierarchyRequest {
 
 function dateQuery(fromDate: string, toDate: string): string {
   return new URLSearchParams({ "from-date": fromDate, "to-date": toDate }).toString();
+}
+
+// The analysis endpoint counts jobs, so it also says which job market to count.
+function analysisQuery(fromDate: string, toDate: string, jobMarket: JobMarket): string {
+  return `${dateQuery(fromDate, toDate)}&${new URLSearchParams({ [JOB_MARKET_PARAM]: jobMarket }).toString()}`;
 }
 
 /** The top level of a hierarchy: no parent. */
@@ -55,10 +61,11 @@ export function hierarchyAnalysisRequest(
   id: number | null,
   fromDate: string,
   toDate: string,
+  jobMarket: JobMarket = DEFAULT_JOB_MARKET,
 ): HierarchyRequest {
   return {
-    queryKey: ["analysis", standard, level, id, fromDate, toDate],
-    url: `${BASE}/analysis/${standard}/${level}/${id}?${dateQuery(fromDate, toDate)}`,
+    queryKey: ["analysis", standard, level, id, fromDate, toDate, jobMarket],
+    url: `${BASE}/analysis/${standard}/${level}/${id}?${analysisQuery(fromDate, toDate, jobMarket)}`,
     enabled: level !== null && id !== null && isValidDateRange(fromDate, toDate),
   };
 }
@@ -94,8 +101,9 @@ export function useHierarchyAnalysis(
   id: number | null,
   fromDate: string,
   toDate: string,
+  jobMarket: JobMarket = DEFAULT_JOB_MARKET,
 ) {
-  const { queryKey, url, enabled } = hierarchyAnalysisRequest(standard, level, id, fromDate, toDate);
+  const { queryKey, url, enabled } = hierarchyAnalysisRequest(standard, level, id, fromDate, toDate, jobMarket);
   return useQuery<AnalysisResponse>({
     queryKey,
     queryFn: ({ signal }) =>

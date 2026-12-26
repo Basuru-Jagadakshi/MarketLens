@@ -322,7 +322,7 @@ func TestNew_Instructions(t *testing.T) {
 
 	instructions := session.InitializeResult().Instructions
 	for _, name := range []string{
-		"get_hierarchy_children", "get_major_groups", "get_industry_sectors",
+		"get_hierarchy_children", "get_major_groups", "get_industry_sectors", "job_market",
 		"start_newspaper_upload", "submit_newspaper_vacancies", "finish_newspaper_upload",
 	} {
 		t.Run(name, func(t *testing.T) {

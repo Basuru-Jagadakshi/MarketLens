@@ -3,6 +3,8 @@ package ingestion
 import (
 	"fmt"
 	"strings"
+
+	"marketlens-go-backend/internal/models"
 )
 
 // Schema is the static JSON schema for LLM extraction. It never depends
@@ -37,6 +39,10 @@ var Schema = map[string]any{
 					},
 					"required": []string{"province"},
 				},
+				"country_code": map[string]any{"type": "string", "pattern": `^([A-Z]{2})?$`},
+				"job_market": map[string]any{"type": "string", "enum": []string{
+					string(models.JobMarketLocal), string(models.JobMarketForeign),
+				}},
 				"posted_at": map[string]any{
 					"type":    "string",
 					"pattern": `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`,
@@ -50,7 +56,7 @@ var Schema = map[string]any{
 				"experience_id":           map[string]any{"type": "integer"},
 			},
 			"required": []string{
-				"geo_data", "confidence_score",
+				"geo_data", "country_code", "job_market", "confidence_score",
 				"formality_id", "gender_id", "vocational_education_id",
 				"employment_sector_id", "education_level_id", "experience_id",
 			},
@@ -93,12 +99,30 @@ Default: "onsite"
 
 4. 'meta_data': Object containing all metadata fields:
 
-- 'geo_data': Infer the Sri Lankan province from the location text.
+- 'country_code': The ISO 3166-1 alpha-2 code of the country where the work is performed, in capital letters
+    (e.g. "LK" for Sri Lanka, "AE" for the United Arab Emirates, "GB" for the United Kingdom, "SA" for Saudi Arabia).
+    It is the country of the work itself, NOT the country of the employer or of the ad's location. Read the whole text to find where the work is.
+    A city maps to its country (e.g. Dubai is "AE").
+    A Sri Lankan recruitment agency advertising jobs abroad is in Sri Lanka, but its jobs are not: for "Lanka Overseas Employment Agency, Colombo - drivers needed in Dubai" the country_code is "AE", not "LK".
+    Use "LK" only when the work itself is in Sri Lanka.
+    If the text does not say where the work is, use an empty string "". Do not guess.
+    Default: ""
+
+- 'job_market': Which job market the job belongs to, based on where the work is performed: Sri Lanka (local) or abroad (foreign).
+    Must be one of: "local", "foreign"
+    - "foreign": the work is performed outside Sri Lanka. This includes Sri Lankan recruitment agencies advertising overseas jobs.
+    - "local": the work is performed in Sri Lanka.
+    It must agree with country_code: "local" if the country_code is "LK", "foreign" for any other country_code. Sri Lanka's code is "LK", never "SL".
+    If the country_code is empty, decide from other clues (currency, phone codes, employer, wording). If there is no clue at all, use "local".
+    Default: "local"
+
+- 'geo_data': Infer the Sri Lankan province from the location text, ONLY when job_market is "local".
     Format: {"province": "<province>"}
     Must match EXACTLY ONE from this list:
     ["Western", "Central", "Northern", "Eastern", "North Western",
         "North Central", "Uva", "Southern", "Sabaragamuwa"]
-    Default: {"province": "Western"}
+    If job_market is "foreign", or the province cannot be inferred, use {"province": ""}.
+    Default: {"province": ""}
 
 - 'posted_at': ISO 8601 timestamp, ONLY if an explicit posting date is stated in the job text (e.g. "Posted on 15th March 2026").
     Format: "YYYY-MM-DDTHH:MM:SSZ"

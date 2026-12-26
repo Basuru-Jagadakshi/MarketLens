@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
+	"marketlens-go-backend/internal/models"
 	"marketlens-go-backend/internal/service"
 )
 
@@ -45,5 +47,21 @@ func TestRespondRepoError_Status(t *testing.T) {
 				t.Errorf("status = %d, want %d", w.Code, tt.want)
 			}
 		})
+	}
+}
+
+// The market label rides along in every analytics response, including the
+// dashboard card numbers, which keep their own fields at the top level.
+func TestDashboardCardDataResponse_JSON(t *testing.T) {
+	body, err := json.Marshal(dashboardCardDataResponse{
+		JobMarket:         "local",
+		DashboardCardData: models.DashboardCardData{SourceCount: 2, AllTimeVacancyCount: 30, IndustryCount: 4},
+	})
+	if err != nil {
+		t.Fatalf("Marshal() error: %v", err)
+	}
+	const want = `{"job_market":"local","source_count":2,"all_time_vacancy_count":30,"industry_count":4}`
+	if string(body) != want {
+		t.Errorf("body = %s, want %s", body, want)
 	}
 }

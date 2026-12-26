@@ -17,7 +17,7 @@ const ANALYSIS_TYPES = [
   "job-type",
 ] as const;
 
-// GET /api/v1/analysis/:standard/:level/:id?from-date=&to-date=
+// GET /api/v1/analysis/:standard/:level/:id?from-date=&to-date=&job-market=
 // Fans out to all 11 backend analysis endpoints for the given standard/level/id,
 // in parallel, and returns one combined JSON response. A section that fails
 // comes back as `null` with its reason under `errors`, so the sections that
@@ -34,13 +34,14 @@ export async function GET(
 
   const fromDate = searchParams.get("from-date");
   const toDate = searchParams.get("to-date");
+  const jobMarket = searchParams.get("job-market");
 
   const backendParams = new URLSearchParams();
   if (fromDate) backendParams.set("from-date", fromDate);
   if (toDate) backendParams.set("to-date", toDate);
+  if (jobMarket) backendParams.set("job-market", jobMarket);
   const queryString = backendParams.toString();
 
-  console.log("[analysis] fetching from backend:", { standard, level, id, fromDate, toDate });
 
   const { data, errors, allFailed, firstError } = await fetchSections(
     ANALYSIS_TYPES.map((type) => ({

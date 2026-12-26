@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS geo_data (
     updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ISO 3166-1 countries. code is the alpha-2 code (e.g. 'LK');
+-- jobs point at a row through meta_data.country_id.
+CREATE TABLE IF NOT EXISTS country (
+    id          SERIAL PRIMARY KEY,
+    code        CHAR(2) NOT NULL UNIQUE,
+    name        VARCHAR(100) NOT NULL,
+    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
 -- auto:   collected by a crawler; name matches the crawler parser's `source=` value
 -- manual: entered by hand (e.g. newspaper ads via manual upload)
 DO $$
@@ -243,6 +253,14 @@ EXCEPTION
 END
 $$;
 
+DO $$
+BEGIN
+    CREATE TYPE job_market_enum AS ENUM ('local', 'foreign');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS job_post (
     id              BIGSERIAL PRIMARY KEY,
     employer_id     BIGINT REFERENCES employer(id),
@@ -279,12 +297,16 @@ CREATE TABLE IF NOT EXISTS meta_data (
     gender_id               INT    REFERENCES gender(id)               ON DELETE SET NULL,
     vocational_education_id INT    REFERENCES vocational_education(id) ON DELETE SET NULL,
     employment_sector_id    INT    REFERENCES employment_sector(id)    ON DELETE SET NULL,
+    -- NULL when the ad does not say which country the work is in
+    country_id              INT    REFERENCES country(id)              ON DELETE SET NULL,
+
+    -- where the work is performed: 'local' = Sri Lanka, 'foreign' = abroad
+    job_market               job_market_enum NOT NULL,
 
     posted_at               TIMESTAMPTZ NOT NULL,
     end_date                TIMESTAMPTZ,
     minhash_signature       INTEGER[],
     confidence_score        DECIMAL(5,4) NOT NULL,
-
     created_at              TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at              TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );

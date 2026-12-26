@@ -54,6 +54,10 @@ func setupDB(t *testing.T) *gorm.DB {
 
 		&models.GeoData{Province: "Western"},
 
+		&models.Country{Code: "LK", Name: "Sri Lanka"},
+		&models.Country{Code: "AE", Name: "United Arab Emirates"},
+		&models.Country{Code: "GB", Name: "United Kingdom"},
+
 		// Crawler runs the tests reference through RawJobInput.CrawlerRunID.
 		&models.CrawlerRun{ID: 1, Status: "RUNNING"},
 		&models.CrawlerRun{ID: 100, Status: "RUNNING"},

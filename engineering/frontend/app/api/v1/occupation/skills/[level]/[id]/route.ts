@@ -3,7 +3,7 @@ import { fetchSections } from "@/lib/bff-aggregate";
 
 const BACKEND_API = `${process.env.BACKEND_API_URL}/api/v1`;
 
-// GET /api/v1/occupation/skills/:level/:id?from-date=&to-date=&limit=&offset=
+// GET /api/v1/occupation/skills/:level/:id?from-date=&to-date=&job-market=&limit=&offset=
 // Fans out to the skills (top 15 and paginated all-skills) and employers endpoints
 // for the given occupation level/id, and returns one combined JSON response.
 // A section that fails comes back as `null` with its reason under `errors`, so
@@ -18,12 +18,14 @@ export async function GET(
 
   const fromDate = searchParams.get("from-date");
   const toDate = searchParams.get("to-date");
+  const jobMarket = searchParams.get("job-market");
   const limit = searchParams.get("limit");
   const offset = searchParams.get("offset");
 
   const dateParams = new URLSearchParams();
   if (fromDate) dateParams.set("from-date", fromDate);
   if (toDate) dateParams.set("to-date", toDate);
+  if (jobMarket) dateParams.set("job-market", jobMarket);
   const dateQueryString = dateParams.toString();
 
   const top15Params = new URLSearchParams(dateParams);
@@ -34,7 +36,6 @@ export async function GET(
   if (offset) allSkillsParams.set("offset", offset);
   const allSkillsQueryString = allSkillsParams.toString();
 
-  console.log("[occupation-skills] fetching from backend:", { level, id, fromDate, toDate, limit, offset });
 
   const { data, errors, allFailed, firstError } = await fetchSections([
     { key: "top_15_skills", url: `${BACKEND_API}/occupation/${level}/${id}/skills?${top15Params.toString()}` },

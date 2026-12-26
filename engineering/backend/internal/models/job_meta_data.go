@@ -6,6 +6,14 @@ import (
 	"github.com/lib/pq"
 )
 
+// JobMarket says where a job's work is performed: inside Sri Lanka (local) or abroad (foreign).
+type JobMarket string
+
+const (
+	JobMarketLocal   JobMarket = "local"
+	JobMarketForeign JobMarket = "foreign"
+)
+
 type JobMetaData struct {
 	ID                    uint                 `json:"-"                  gorm:"primaryKey"`
 	JobPostID             uint                 `json:"job_post_id"        gorm:"unique;not null"`
@@ -33,6 +41,9 @@ type JobMetaData struct {
 	VocationalEducation   *VocationalEducation `json:"vocational_education"   gorm:"foreignKey:VocationalEducationID"`
 	EmploymentSectorID    *uint                `json:"employment_sector_id"`
 	EmploymentSector      *EmploymentSector    `json:"employment_sector"   gorm:"foreignKey:EmploymentSectorID"`
+	CountryID             *uint                `json:"country_id"`
+	Country               *Country             `json:"country"            gorm:"foreignKey:CountryID"`
+	JobMarket             JobMarket            `json:"job_market"          gorm:"type:job_market_enum;not null"`
 	PostedAt              time.Time            `json:"posted_at"          gorm:"not null"`
 	EndDate               *time.Time           `json:"end_date"`
 	MinhashSignature      pq.Int64Array        `json:"minhash_signature"  gorm:"type:integer[]"`

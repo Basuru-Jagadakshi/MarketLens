@@ -17,6 +17,7 @@ import (
 	"marketlens-go-backend/internal/repositories"
 	"marketlens-go-backend/internal/service"
 
+	"golang.org/x/text/language"
 	"gorm.io/gorm"
 )
 
@@ -452,6 +453,8 @@ type extractedJob struct {
 		GeoData struct {
 			Province string `json:"province"`
 		} `json:"geo_data"`
+		CountryCode           string  `json:"country_code"`
+		JobMarket             string  `json:"job_market"`
 		PostedAt              string  `json:"posted_at"`
 		ConfidenceScore       float64 `json:"confidence_score"`
 		FormalityID           uint    `json:"formality_id"`
@@ -530,6 +533,24 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 	crawlerRunID := raw.CrawlerRunID
 
 	workMode := normalizeWorkMode(extracted.WorkMode)
+	countryCode := normalizeCountryCode(extracted.MetaData.CountryCode)
+	jobMarket, overridden := normalizeJobMarket(extracted.MetaData.JobMarket, countryCode)
+	if overridden {
+		log.Printf("ingestion: job %s: job_market %q contradicts country_code %q; using %q",
+			raw.JobID, extracted.MetaData.JobMarket, countryCode, jobMarket)
+	}
+
+	// The save step looks the code up in the country table. A code that is
+	// not there leaves the country empty instead of failing the job.
+	var country *models.Country
+	if countryCode != "" {
+		country = &models.Country{Code: countryCode}
+	}
+
+	var geoData *models.GeoData
+	if province := strings.TrimSpace(extracted.MetaData.GeoData.Province); province != "" && jobMarket == models.JobMarketLocal {
+		geoData = &models.GeoData{Province: province}
+	}
 
 	// A job that carries its source id is saved under that id, which SaveOneJob
 	// re-checks; otherwise the name is resolved at save time, as crawlers expect.
@@ -555,7 +576,9 @@ func (s *IngestionService) extractAndClassify(ctx context.Context, raw RawJobInp
 		Skills:         skills,
 		MetaData: models.JobMetaData{
 			CrawlerRunID:          &crawlerRunID,
-			GeoData:               &models.GeoData{Province: extracted.MetaData.GeoData.Province},
+			GeoData:               geoData,
+			JobMarket:             jobMarket,
+			Country:               country,
 			Source:                sourceRef,
 			SourceID:              sourceID,
 			AiVersion:             &models.AiVersion{Version: s.model},
@@ -584,6 +607,61 @@ func normalizeWorkMode(raw string) models.WorkMode {
 		return m
 	}
 	return models.WorkModeOnsite
+}
+
+// normalizeCountryCode turns the LLM's country code into the ISO 3166-1
+// alpha-2 code the country table is keyed by, or "" when it is not a country.
+//
+// It accepts alpha-2, alpha-3 and numeric codes in any case, and replaces the
+// codes ISO has retired, so "uk", "GBR" and "826" give "GB" and "BU" gives
+// "MM". It gives "" for:
+//   - an empty code, which the prompt asks for when the ad names no country;
+//   - names and made-up codes such as "Sri Lanka" or "UAE";
+//   - regions that are not countries: placeholders such as "ZZ", "QQ" and "AA",
+//     and groups such as "EU" or "001". The job market is decided from the
+//     code, so letting one through would make the job foreign.
+//
+// A real country that is missing from the country table still comes back as
+// is. The table decides that when the job is saved.
+func normalizeCountryCode(raw string) string {
+	region, err := language.ParseRegion(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	region = region.Canonicalize()
+	if !region.IsCountry() {
+		return ""
+	}
+	return region.String()
+}
+
+// normalizeJobMarket decides the job market. When there is a country code it
+// decides: Sri Lanka's code is local and any other is foreign, because the job
+// market is where the work is performed and the code is the more specific
+// answer to the same question. So the two fields can never disagree, and
+// overridden reports that the LLM's own job_market (trimmed and lower-cased)
+// was a valid one that said otherwise, for the caller to log.
+//
+// Without a code, the LLM's job_market is used when it is local or foreign, and
+// anything else is local. The result is always a valid enum value, because an
+// invalid one would fail the insert, and the retries would each rerun the LLM
+// extraction for nothing. A contradiction is never an error for the same reason:
+// the LLM answers the same way on a retry.
+func normalizeJobMarket(raw, countryCode string) (market models.JobMarket, overridden bool) {
+	given := models.JobMarket(strings.ToLower(strings.TrimSpace(raw)))
+	validGiven := given == models.JobMarketLocal || given == models.JobMarketForeign
+
+	if countryCode != "" {
+		market = models.JobMarketForeign
+		if countryCode == models.CountryCodeSriLanka {
+			market = models.JobMarketLocal
+		}
+		return market, validGiven && given != market
+	}
+	if validGiven {
+		return given, false
+	}
+	return models.JobMarketLocal, false
 }
 
 func parsePostedAt(raw string) (time.Time, error) {
